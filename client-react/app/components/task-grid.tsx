@@ -110,6 +110,8 @@ export const TaskGrid: React.FC = () => {
     message.error('Error loading tasks');
   }
 
+  const completedCount = tasks.filter((task) => task.completed).length;
+
   return (
     <div className="container mx-auto p-6">
       <Card
@@ -120,16 +122,17 @@ export const TaskGrid: React.FC = () => {
           </Button>
         }
       >
+        {tasks.length > 0 && (
+          <div className="mb-4 text-gray-700">
+            {`${completedCount} of ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} completed`}
+          </div>
+        )}
         <Table
           columns={columns}
           dataSource={tasks}
           rowKey="id"
           loading={isLoading}
-          pagination={{
-            pageSize: 10,
-            showSizeChanger: true,
-            showTotal: (total) => `Total ${total} tasks`,
-          }}
+          pagination={false}
           locale={{
             emptyText: 'No tasks yet',
           }}
