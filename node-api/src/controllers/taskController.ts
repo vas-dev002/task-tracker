@@ -9,6 +9,19 @@ import { randomUUID } from 'crypto';
 
 const DUE_DATE_ERROR = 'Due date must be a real date in the form YYYY-MM-DD';
 
+/**
+ * A due date is optional, so an absent value or null both mean "no due date";
+ * anything else must be a real calendar date. Answers 400 itself and returns
+ * true when the value is refused, so every write path validates the same way.
+ */
+const isDueDateRefused = (res: Response, dueDate: unknown): boolean => {
+  if (dueDate === undefined || dueDate === null || isValidDueDate(dueDate)) {
+    return false;
+  }
+  res.status(400).json({ error: DUE_DATE_ERROR });
+  return true;
+};
+
 export const createTask = (req: Request, res: Response, next: NextFunction) => {
   try {
     const { title, dueDate } = req.body;
@@ -16,8 +29,7 @@ export const createTask = (req: Request, res: Response, next: NextFunction) => {
       res.status(400).json({ message: 'Invalid task data' });
       return;
     }
-    if (dueDate !== undefined && dueDate !== null && !isValidDueDate(dueDate)) {
-      res.status(400).json({ error: DUE_DATE_ERROR });
+    if (isDueDateRefused(res, dueDate)) {
       return;
     }
     const newTitle: Task = {
@@ -69,18 +81,16 @@ export const updateTask = (req: Request, res: Response, next: NextFunction) => {
       return;
     }
 
-    if (
-      patch.dueDate !== undefined &&
-      patch.dueDate !== null &&
-      !isValidDueDate(patch.dueDate)
-    ) {
-      res.status(400).json({ error: DUE_DATE_ERROR });
+    if (isDueDateRefused(res, patch.dueDate)) {
       return;
     }
 
     let updated = false;
     for (const [key, value] of Object.entries(patch)) {
-      if (TaskProtectedFields.includes(key as keyof Task)) {
+      if (
+        value === undefined ||
+        TaskProtectedFields.includes(key as keyof Task)
+      ) {
         continue;
       }
       if (Object.prototype.hasOwnProperty.call(TasksStorage[taskIndex], key)) {
