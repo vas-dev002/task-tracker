@@ -8,6 +8,7 @@ When('I search the tasks for {string}', async ({ request, ctx }, search: string)
   const response = await request.get('/api/tasks', {
     params: { search },
   });
+
   ctx.response = response;
   ctx.responseStatus = response.status();
   ctx.responseBody = await response.json();
@@ -18,5 +19,7 @@ Then('the response status is {int}', async ({ ctx }, status: number) => {
 });
 
 Then('the list is empty', async ({ ctx }) => {
-  expect(ctx.responseBody).toEqual([]);
+  const tasks = ctx.responseBody as unknown[];
+  expect(Array.isArray(tasks)).toBe(true);
+  expect(tasks).toHaveLength(0);
 });

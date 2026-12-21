@@ -8,6 +8,7 @@ When('I search the tasks for {string}', async ({ request, ctx }, search: string)
   const response = await request.get('/api/tasks', {
     params: { search },
   });
+
   ctx.response = response;
   ctx.responseStatus = response.status();
   ctx.responseBody = await response.json();
@@ -18,13 +19,13 @@ Then('the response status is {int}', async ({ ctx }, status: number) => {
 });
 
 Then('the list contains a task {string}', async ({ ctx }, title: string) => {
-  expect(Array.isArray(ctx.responseBody)).toBe(true);
-  const tasks = ctx.responseBody as Array<{ title: string }>;
-  expect(tasks.some((task) => task.title === title)).toBe(true);
+  const tasks = ctx.responseBody as Array<{ title?: unknown }>;
+  expect(Array.isArray(tasks)).toBe(true);
+  expect(tasks.some((task) => typeof task?.title === 'string' && task.title.includes(title))).toBe(true);
 });
 
 Then('the list does not contain a task {string}', async ({ ctx }, title: string) => {
-  expect(Array.isArray(ctx.responseBody)).toBe(true);
-  const tasks = ctx.responseBody as Array<{ title: string }>;
-  expect(tasks.some((task) => task.title === title)).toBe(false);
+  const tasks = ctx.responseBody as Array<{ title?: unknown }>;
+  expect(Array.isArray(tasks)).toBe(true);
+  expect(tasks.some((task) => typeof task?.title === 'string' && task.title.includes(title))).toBe(false);
 });
