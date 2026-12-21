@@ -1,7 +1,7 @@
 import { test as base } from 'playwright-bdd';
 import { createBdd } from 'playwright-bdd';
 
-export type Ctx = {
+export type Ctx = Record<string, unknown> & {
   taskId?: string;
   responseStatus?: number;
   responseBody?: unknown;
