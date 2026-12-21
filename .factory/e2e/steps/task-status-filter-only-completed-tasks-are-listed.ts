@@ -5,21 +5,21 @@ import { test } from './shared';
 const { When, Then } = createBdd(test, { tags: '@task-status-filter-only-completed-tasks-are-listed' });
 
 When('I list the completed tasks', async ({ request, ctx }) => {
-  const response = await request.get('/api/tasks', { params: { status: 'completed' } });
-  if (!response.ok()) {
-    throw new Error(`GET /api/tasks?status=completed failed: ${response.status()}`);
-  }
-  ctx.tasks = await response.json();
+  ctx.response = await request.get('/api/tasks?status=completed');
 });
 
 Then('the list contains a task {string}', async ({ ctx }, title: string) => {
-  expect(ctx.tasks.map((task) => task.title)).toContain(title);
+  const body = await ctx.response?.json();
+  await expect(body).toEqual(expect.arrayContaining([expect.objectContaining({ title })]));
 });
 
 Then('the list does not contain a task {string}', async ({ ctx }, title: string) => {
-  expect(ctx.tasks.map((task) => task.title)).not.toContain(title);
+  const body = await ctx.response?.json();
+  await expect(body).not.toEqual(expect.arrayContaining([expect.objectContaining({ title })]));
 });
 
 Then('every listed task is completed', async ({ ctx }) => {
-  expect(ctx.tasks.every((task) => task.completed)).toBe(true);
+  const body = await ctx.response?.json();
+  await expect(body).toEqual(expect.arrayContaining([expect.anything()]));
+  await expect(Array.isArray(body) ? body.every((task) => task.completed === true) : false).toBe(true);
 });
