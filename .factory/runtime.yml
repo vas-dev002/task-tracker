@@ -47,6 +47,11 @@ checks:
 # in .factory/e2e/steps/. The tests reach the app at http://localhost:3001: the
 # task screen, which also proxies /api/* to node-api (client-react/next.config.ts).
 # CI passes it to the locked Playwright config as APP_BASE_URL.
+# base_urls names the other services step code reaches directly: `smoke` is
+# app.py on :8000, which the converted YAML scenarios test. CI exports it as
+# APP_BASE_URL_SMOKE.
 acceptance:
   format: gherkin
   base_url: "http://localhost:3001"
+  base_urls:
+    smoke: "http://localhost:8000"

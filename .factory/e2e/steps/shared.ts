@@ -1,10 +1,13 @@
 import { test as base } from 'playwright-bdd';
 import { createBdd } from 'playwright-bdd';
+import type { APIResponse } from '@playwright/test';
 
 export type Ctx = Record<string, unknown> & {
   taskId?: string;
   responseStatus?: number;
   responseBody?: unknown;
+  response?: APIResponse;
+  responseText?: string;
 };
 
 export const test = base.extend<{ ctx: Ctx }>({

@@ -12,6 +12,7 @@ uses the runner's existing PyYAML dependency, loaded when checking duplicate
 keys. Neither operation requires the agents package or provider dependencies.
 """
 
+import re
 from dataclasses import dataclass
 from typing import Any, Literal, TypedDict, get_args
 
@@ -68,6 +69,7 @@ DEFAULT_ACCEPTANCE_FORMAT: AcceptanceFormat = "yaml"
 class AcceptanceSpec(TypedDict, total=False):
     format: AcceptanceFormat
     base_url: str
+    base_urls: dict[str, str]  # name -> URL, exported as APP_BASE_URL_<NAME>
 
 
 class RuntimeManifest(TypedDict, total=False):
@@ -354,7 +356,7 @@ def validate_runtime(data) -> ContractValidation:
 
 
 def _acceptance_problems(acceptance) -> list[str]:
-    """Problems in the optional `acceptance` block (format switch, base URL)."""
+    """Problems in the optional `acceptance` block (format switch, base URLs)."""
     if acceptance is None:
         return []
     if not isinstance(acceptance, dict):
@@ -368,7 +370,44 @@ def _acceptance_problems(acceptance) -> list[str]:
     if base_url is not None and not _is_http_url(base_url):
         problems.append(
             f"acceptance.base_url must be an absolute http or https URL, got {base_url!r}")
+    return problems + _base_urls_problems(acceptance.get("base_urls"))
+
+
+_BASE_URL_NAME = re.compile(r"[A-Za-z0-9_]+")
+
+
+def _base_urls_problems(base_urls) -> list[str]:
+    """Problems in `acceptance.base_urls`: a mapping of name -> http(s) URL."""
+    if base_urls is None:
+        return []
+    if not isinstance(base_urls, dict):
+        return ["acceptance.base_urls must be a mapping of name -> URL"]
+    problems = []
+    for name, url in base_urls.items():
+        if not isinstance(name, str) or not _BASE_URL_NAME.fullmatch(name):
+            problems.append(f"acceptance.base_urls name {name!r} may use only letters, "
+                            "digits and `_`, so it maps to APP_BASE_URL_<NAME>")
+        elif not _is_http_url(url):
+            problems.append(f"acceptance.base_urls.{name} must be an absolute http or "
+                            f"https URL, got {url!r}")
     return problems
+
+
+def base_url_variable(name: str) -> str:
+    """The environment variable a named base URL is exported as: `APP_BASE_URL_<NAME>`."""
+    return f"APP_BASE_URL_{name.upper()}"
+
+
+def acceptance_base_urls(data) -> dict[str, str]:
+    """The valid entries of `acceptance.base_urls` as `variable -> URL`, in file order.
+
+    Invalid names and URLs are left out; validate_runtime reports them."""
+    acceptance = data.get("acceptance") if isinstance(data, dict) else None
+    base_urls = acceptance.get("base_urls") if isinstance(acceptance, dict) else None
+    if not isinstance(base_urls, dict):
+        return {}
+    return {base_url_variable(name): url for name, url in base_urls.items()
+            if isinstance(name, str) and _BASE_URL_NAME.fullmatch(name) and _is_http_url(url)}
 
 
 def _is_http_url(value) -> bool:
