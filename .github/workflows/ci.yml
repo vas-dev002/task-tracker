@@ -63,6 +63,9 @@ jobs:
             python -m playwright install --with-deps chromium
           fi
 
+      # For a repo with `acceptance.format: gherkin`, the runner also runs the
+      # Gherkin tests from .factory/e2e on this host (npm ci, Chromium, bddgen,
+      # playwright test) against the app container's published ports.
       - name: Run acceptance scenarios
         if: steps.contract.outputs.ready == 'true'
         env:
@@ -73,10 +76,14 @@ jobs:
             --scenarios .factory/scenarios \
             --artifacts ./.factory-artifacts
 
+      # The artifacts folder is hidden (a dot folder), and upload-artifact v4
+      # skips hidden paths unless told otherwise; without this the factory's
+      # tester gets no summary.json.
       - name: Upload acceptance artifacts
         if: always() && steps.contract.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: acceptance-artifacts
           path: ./.factory-artifacts
+          include-hidden-files: true
           if-no-files-found: ignore

@@ -7,8 +7,10 @@ stack-agnostic. Stage 1 supports two runtime forms:
     runtime: { image: <base>, setup: [<cmd>, ...] }   # inline recipe
     runtime: { dockerfile: ./Dockerfile }             # existing image build
 
-`compose` and `devcontainer` are declared in the schema but raise a clear
-"not yet" error here — they're the next runtime forms to implement.
+`compose` and `devcontainer` keys cause a bring-up error even when null or
+combined with image/dockerfile. Otherwise dockerfile wins over image. Contract
+versions are unchecked by the loaders; they do not change this dispatch.
+See factory/docs/acceptance-contract.md for the compatibility policy.
 """
 
 from __future__ import annotations
@@ -22,6 +24,8 @@ import subprocess
 import time
 import urllib.request
 from urllib.parse import urlsplit
+
+from .contract import RuntimeManifest, RuntimeSpec, RunSpec
 
 log = logging.getLogger("acceptance.runtime")
 
@@ -43,10 +47,10 @@ class Runtime:
     """Context manager: __enter__ brings the app up and probes readiness;
     __exit__ captures container logs and tears the container down."""
 
-    def __init__(self, spec, artifacts, workspace="."):
+    def __init__(self, spec: RuntimeManifest, artifacts, workspace="."):
         self.spec = spec
-        self.rt = spec.get("runtime", {})
-        self.run_spec = spec.get("run", {})
+        self.rt: RuntimeSpec = spec.get("runtime", {})
+        self.run_spec: RunSpec = spec.get("run", {})
         self.artifacts = artifacts
         self.workspace = os.path.abspath(workspace)
         self.container = f"factory-aut-{os.getpid()}"

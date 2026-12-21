@@ -4,9 +4,14 @@
                              --scenarios .factory/scenarios \
                              --artifacts ./.factory-artifacts
 
-Writes <artifacts>/summary.json (+ app.log and screenshots/), prints a short
-table, and exits nonzero if any scenario failed — which is what makes the CI
-`acceptance` check red and the factory's tester node loop the task back.
+For a repo with `acceptance.format: gherkin` and `.factory/features/*.feature`,
+the Gherkin phase (gherkin_phase.py) then runs the feature files with Playwright
+on the host, against the same app, and its scenarios join the YAML ones.
+
+Writes <artifacts>/summary.json (+ app.log, screenshots/ and, for Gherkin,
+playwright-report.json), prints a short table, and exits nonzero if any scenario
+failed — which is what makes the CI `acceptance` check red and the factory's
+tester node loop the task back.
 """
 
 from __future__ import annotations
@@ -16,8 +21,9 @@ import json
 import logging
 import os
 
-from . import drivers, manifest, project_checks
+from . import drivers, gherkin_phase, manifest, project_checks
 from .runtime import Runtime
+from .contract import AcceptanceSummary, ProjectCheckResult, ScenarioResult, acceptance_format
 
 log = logging.getLogger("acceptance.run")
 
@@ -26,6 +32,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser("acceptance.run")
     ap.add_argument("--manifest", default=".factory/runtime.yml")
     ap.add_argument("--scenarios", default=".factory/scenarios")
+    ap.add_argument("--dsl", default=".factory/dsl.yml")
     ap.add_argument("--artifacts", default="./.factory-artifacts")
     ap.add_argument("--workspace", default=".")
     args = ap.parse_args(argv)
@@ -33,12 +40,14 @@ def main(argv=None):
 
     rt_spec = manifest.load_runtime(args.manifest)
     scenarios = manifest.load_scenarios(args.scenarios)
+    dsl = manifest.load_dsl(args.dsl)
     os.makedirs(args.artifacts, exist_ok=True)
 
-    results = []
-    checks = []
+    results: list[ScenarioResult] = []
+    checks: list[ProjectCheckResult] = []
     try:
         with Runtime(rt_spec, args.artifacts, workspace=args.workspace) as rt:
+            rt.dsl = dsl        # verb bindings for the `dsl` driver (ADR 0018); {} when absent
             # Project-level build/test gates first (discovered, or the contract's
             # `checks:` override). A hard failure skips the behavioural scenarios —
             # no point exercising behaviour that doesn't build.
@@ -51,6 +60,7 @@ def main(argv=None):
                 for sc in scenarios:
                     log.info("scenario: %s (%s)", sc.get("scenario"), sc.get("_file"))
                     results.append(drivers.run_scenario(sc, rt, args.artifacts))
+                results += _gherkin(rt, rt_spec, args)
     except Exception as exc:        # noqa: BLE001 - bring-up failure == acceptance failure
         log.error("runtime error: %s", exc)
         results.append({
@@ -61,14 +71,24 @@ def main(argv=None):
 
     checks_ok = all(c["status"] != "fail" for c in checks)
     scenarios_ok = all(r["ok"] for r in results)
-    summary = {"ok": checks_ok and scenarios_ok, "checks": checks, "scenarios": results}
+    summary: AcceptanceSummary = {"ok": checks_ok and scenarios_ok, "checks": checks, "scenarios": results}
     with open(os.path.join(args.artifacts, "summary.json"), "w", encoding="utf-8") as fh:
         json.dump(summary, fh, indent=2)
     _print(summary)
     return 0 if summary["ok"] else 1
 
 
-def _print(summary):
+def _gherkin(rt, rt_spec, args) -> list[ScenarioResult]:
+    """The Gherkin phase, for a `gherkin` repo that has feature files; else []."""
+    if acceptance_format(rt_spec) != "gherkin":
+        return []
+    if not gherkin_phase.has_features(args.workspace):
+        log.info("gherkin repo without feature files; skipping the Gherkin phase")
+        return []
+    return gherkin_phase.run(rt, rt_spec, args.workspace, args.artifacts)
+
+
+def _print(summary: AcceptanceSummary):
     for c in summary.get("checks", []):
         mark = {"pass": "ok ", "fail": "XX ", "skip": ".. "}.get(c["status"], "?? ")
         print(f"[{c['status'].upper()}] check {c['name']}")
