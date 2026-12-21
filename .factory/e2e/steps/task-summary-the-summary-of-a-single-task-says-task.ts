@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { test } from './shared';
 
-const { When, Then } = createBdd(test, { tags: '@task-summary-the-summary-of-a-single-task-says-task' });
+const { Given, When, Then } = createBdd(test, { tags: '@task-summary-the-summary-of-a-single-task-says-task' });
 
 When('I visit the task screen', async ({ page }) => {
   await page.goto('/');
