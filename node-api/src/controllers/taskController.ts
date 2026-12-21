@@ -4,6 +4,7 @@ import {
   Task,
   TaskProtectedFields,
   isValidDueDate,
+  titleRefusalReason,
 } from '../models/task';
 import { randomUUID } from 'crypto';
 
@@ -25,8 +26,10 @@ const isDueDateRefused = (res: Response, dueDate: unknown): boolean => {
 export const createTask = (req: Request, res: Response, next: NextFunction) => {
   try {
     const { title, dueDate } = req.body;
-    if (!title) {
-      res.status(400).json({ message: 'Invalid task data' });
+    const titleRefusal = titleRefusalReason(title);
+    if (titleRefusal) {
+      // A refused title creates no task, so the caller is told why.
+      res.status(400).json({ error: titleRefusal });
       return;
     }
     if (isDueDateRefused(res, dueDate)) {
