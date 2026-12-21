@@ -131,7 +131,7 @@ export const TaskGrid: React.FC = () => {
             showTotal: (total) => `Total ${total} tasks`,
           }}
           locale={{
-            emptyText: 'No tasks found. Add your first task!',
+            emptyText: 'No tasks yet',
           }}
         />
       </Card>

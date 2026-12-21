@@ -34,7 +34,7 @@ export const getTaskById = (
     const { id } = req.params;
     const task = TasksStorage.find((i) => i.id === id);
     if (!task) {
-      res.status(404).json({ message: 'Task not found' });
+      res.status(404).json({ error: 'Task not found' });
       return;
     }
     res.json(task);
@@ -49,7 +49,7 @@ export const updateTask = (req: Request, res: Response, next: NextFunction) => {
     const patch = req.body as Partial<Task>;
     const taskIndex = TasksStorage.findIndex((i) => i.id === id);
     if (taskIndex === -1) {
-      res.status(404).json({ message: 'Task not found' });
+      res.status(404).json({ error: 'Task not found' });
       return;
     }
 
@@ -81,7 +81,7 @@ export const deleteTask = (req: Request, res: Response, next: NextFunction) => {
     const { id } = req.params;
     const taskIndex = TasksStorage.findIndex((i) => i.id === id);
     if (taskIndex === -1) {
-      res.status(404).json({ message: 'Task not found' });
+      res.status(404).json({ error: 'Task not found' });
       return;
     }
     const deletedTask = TasksStorage.splice(taskIndex, 1)[0];
