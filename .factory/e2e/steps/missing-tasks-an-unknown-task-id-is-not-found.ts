@@ -5,15 +5,15 @@ import { test } from './shared';
 const { When, Then } = createBdd(test, { tags: '@missing-tasks-an-unknown-task-id-is-not-found' });
 
 When('I request the task with id {string}', async ({ request, ctx }, id: string) => {
-  ctx.response = await request.get(`/api/tasks/${id}`);
+  const response = await request.get(`/api/tasks/${id}`);
+  ctx.responseStatus = response.status();
+  ctx.responseBody = await response.json();
 });
 
 Then('the response status is {int}', async ({ ctx }, status: number) => {
-  const response = ctx.response as Awaited<ReturnType<typeof import('@playwright/test').request.get>>;
-  expect(response.status()).toBe(status);
+  expect(ctx.responseStatus).toBe(status);
 });
 
-Then('the response body is the JSON:', async ({ ctx }, expectedBody: string) => {
-  const response = ctx.response as Awaited<ReturnType<typeof import('@playwright/test').request.get>>;
-  expect(await response.json()).toEqual(JSON.parse(expectedBody));
+Then('the response body is the JSON:', async ({ ctx }, expected: string) => {
+  expect(ctx.responseBody).toEqual(JSON.parse(expected));
 });

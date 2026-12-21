@@ -1,7 +1,13 @@
 import { test as base } from 'playwright-bdd';
 import { createBdd } from 'playwright-bdd';
 
-export const test = base.extend<{ ctx: Record<string, unknown> }>({
+export type Ctx = {
+  taskId?: string;
+  responseStatus?: number;
+  responseBody?: unknown;
+};
+
+export const test = base.extend<{ ctx: Ctx }>({
   ctx: async ({}, use) => {
     await use({});
   },
