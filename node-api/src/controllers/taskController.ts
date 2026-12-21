@@ -60,8 +60,14 @@ export const getTasks = (req: Request, res: Response, next: NextFunction) => {
       return;
     }
     const needle = search.toLowerCase();
+    // A stored title that is not a string (the write paths only check that a
+    // title is present) simply cannot match, rather than failing the listing.
     res.json(
-      TasksStorage.filter((task) => task.title.toLowerCase().includes(needle)),
+      TasksStorage.filter(
+        (task) =>
+          typeof task.title === 'string' &&
+          task.title.toLowerCase().includes(needle),
+      ),
     );
   } catch (error) {
     next(error);
