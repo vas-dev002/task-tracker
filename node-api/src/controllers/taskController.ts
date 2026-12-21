@@ -45,9 +45,24 @@ export const createTask = (req: Request, res: Response, next: NextFunction) => {
   }
 };
 
+/**
+ * The search text a listing was asked for; anything that is not a string
+ * (absent, repeated, empty) means "no search", so every task is listed.
+ */
+const searchTextOf = (search: unknown): string =>
+  typeof search === 'string' ? search : '';
+
 export const getTasks = (req: Request, res: Response, next: NextFunction) => {
   try {
-    res.json(TasksStorage);
+    const search = searchTextOf(req.query.search);
+    if (search === '') {
+      res.json(TasksStorage);
+      return;
+    }
+    const needle = search.toLowerCase();
+    res.json(
+      TasksStorage.filter((task) => task.title.toLowerCase().includes(needle)),
+    );
   } catch (error) {
     next(error);
   }
