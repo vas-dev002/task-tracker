@@ -9,6 +9,15 @@ import { randomUUID } from 'crypto';
 
 const DUE_DATE_ERROR = 'Due date must be a real date in the form YYYY-MM-DD';
 
+const STATUS_ERROR = 'Status must be completed or open';
+
+/** The two values a caller may filter the task list with. */
+const TaskStatuses = ['completed', 'open'] as const;
+type TaskStatus = (typeof TaskStatuses)[number];
+
+const isTaskStatus = (value: unknown): value is TaskStatus =>
+  TaskStatuses.includes(value as TaskStatus);
+
 /**
  * A due date is optional, so an absent value or null both mean "no due date";
  * anything else must be a real calendar date. Answers 400 itself and returns
@@ -47,7 +56,17 @@ export const createTask = (req: Request, res: Response, next: NextFunction) => {
 
 export const getTasks = (req: Request, res: Response, next: NextFunction) => {
   try {
-    res.json(TasksStorage);
+    const { status } = req.query;
+    if (status === undefined) {
+      res.json(TasksStorage);
+      return;
+    }
+    if (!isTaskStatus(status)) {
+      res.status(400).json({ error: STATUS_ERROR });
+      return;
+    }
+    const completed = status === 'completed';
+    res.json(TasksStorage.filter((task) => task.completed === completed));
   } catch (error) {
     next(error);
   }
