@@ -87,6 +87,8 @@ export const updateTask = (req: Request, res: Response, next: NextFunction) => {
 
     let updated = false;
     for (const [key, value] of Object.entries(patch)) {
+      // A key the caller left out leaves its field alone; a protected field
+      // (the id) is never writable through a patch.
       if (
         value === undefined ||
         TaskProtectedFields.includes(key as keyof Task)
