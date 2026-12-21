@@ -36,12 +36,14 @@ jobs:
       - name: Check for the acceptance contract
         id: contract
         run: |
-          if [ -f .factory/runner/requirements.txt ] && [ -f .factory/runtime.yml ] \
-             && ls .factory/scenarios/*.yml .factory/scenarios/*.yaml >/dev/null 2>&1; then
+          # Ready once the runner + runtime manifest are vendored. Scenarios are
+          # OPTIONAL: the runner also gates project checks (build/test, discovered
+          # per stack), which run even when a task authored no behavioural scenario.
+          if [ -f .factory/runner/requirements.txt ] && [ -f .factory/runtime.yml ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No .factory contract yet (runner/runtime/scenarios) — skipping acceptance."
+            echo "::notice::No .factory contract yet (runner + runtime.yml) — skipping acceptance."
           fi
 
       - uses: actions/setup-python@v5

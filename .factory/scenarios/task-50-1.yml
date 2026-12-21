@@ -1,7 +1,8 @@
 version: 1
 scenario: "GET /date returns 200 with JSON containing today's UTC date as YYYY-MM-DD"
 steps:
-  - name: "Request /date and check status, shape and UTC date value"
+  - id: date
+    name: "Request /date and check status and shape"
     http:
       method: GET
       path: /date
@@ -9,5 +10,22 @@ steps:
       status: 200
       json:
         has: ["date"]
-        equals:
-          date: "${now.utc:%Y-%m-%d}"
+
+  # The runner resolves only ${steps...} tokens (no clock), so a script checks
+  # the YYYY-MM-DD format and compares the date with the container's UTC clock,
+  # the same clock the app reads (allowing a midnight rollover).
+  - name: "The date is YYYY-MM-DD and is today's UTC date"
+    custom:
+      run: >-
+        python -c "import sys, datetime;
+        d = sys.argv[1];
+        assert len(d) == 10 and d[4] == '-' and d[7] == '-' and (d[:4] + d[5:7] + d[8:]).isdigit(), 'not YYYY-MM-DD: %r' % (d,);
+        datetime.date.fromisoformat(d);
+        now = datetime.datetime.now(datetime.timezone.utc);
+        allowed = {now.strftime('%Y-%m-%d'), (now - datetime.timedelta(minutes=5)).strftime('%Y-%m-%d')};
+        assert d in allowed, 'date %r is not today in UTC; allowed %s' % (d, sorted(allowed));
+        print('date ok', d)"
+        "${steps.date.response.json.date}"
+    expect:
+      exit: 0
+      stdout_contains: "date ok"

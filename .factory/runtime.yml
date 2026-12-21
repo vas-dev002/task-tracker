@@ -4,17 +4,49 @@ version: 1
 
 app:
   type: http
-  name: smoke-app
+  name: task-tracker
 
+# One container runs all three processes. node:22-bookworm has Node 22 and
+# python3 (3.11) for app.py; `python` is linked to it because some YAML
+# scenarios run `python -c`. The builds happen here, so the ready timeout below
+# covers only start-up. Each setup command starts at the repo root.
 runtime:
-  image: python:3.12-slim
+  image: node:22-bookworm
+  setup:
+    - ln -sf /usr/bin/python3 /usr/local/bin/python
+    - cd node-api && npm ci --no-audit --no-fund && npm run build
+    - cd client-react/packages/shared-react && npm ci --no-audit --no-fund
+    - cd client-react && npm ci --no-audit --no-fund && npm run build
 
+# scripts/start-all.sh starts node-api (:3000) and the Next.js task screen
+# (:3001), waits for both, then runs app.py (:8000) in the foreground, so
+# /health answers only when everything is up. The YAML scenarios reach app.py on
+# :8000, the base URL the runner takes from ready.http.
 run:
-  start: "python app.py"
+  start: "sh scripts/start-all.sh"
   workdir: "."
   env:
     PORT: "8000"
-  ports: [8000]
+  ports: [8000, 3000, 3001]
   ready:
     http: "http://localhost:8000/health"
-    timeout: 60
+    timeout: 180
+
+# Declared so discovery doesn't run every package.json's lint and test: the
+# Angular client is not part of the runtime, client-react has no jest installed,
+# and its lint config needs a plugin it doesn't install.
+checks:
+  - name: node-api build
+    run: "npm run build"
+    cwd: "node-api"
+  - name: client-react type check
+    run: "npx tsc --noEmit"
+    cwd: "client-react"
+
+# Gherkin acceptance (ADR 0027): feature files in .factory/features/, step files
+# in .factory/e2e/steps/. The tests reach the app at http://localhost:3001: the
+# task screen, which also proxies /api/* to node-api (client-react/next.config.ts).
+# CI passes it to the locked Playwright config as APP_BASE_URL.
+acceptance:
+  format: gherkin
+  base_url: "http://localhost:3001"

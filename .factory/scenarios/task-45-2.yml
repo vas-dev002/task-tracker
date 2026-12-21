@@ -10,8 +10,6 @@ steps:
       status: 200
       json:
         has: ["uptime_seconds"]
-      json_number:
-        uptime_seconds: { min: 0 }
 
   - name: "Wait about a second in the app container so uptime has to advance"
     custom:
@@ -19,7 +17,8 @@ steps:
     expect:
       exit: 0
 
-  - name: "Second uptime call after the pause must report a strictly greater value"
+  - id: second
+    name: "Second uptime call after the pause"
     http:
       method: GET
       path: "/uptime"
@@ -27,10 +26,20 @@ steps:
       status: 200
       json:
         has: ["uptime_seconds"]
-      json_number:
-        uptime_seconds: { min: 0 }
-      # Compare the two readings: call 2 must be greater than call 1. Without
-      # this, a constant uptime_seconds would pass.
-      json_greater_than:
-        path: uptime_seconds
-        than: "${steps.first.response.json.uptime_seconds}"
+
+  # Compare the two readings: call 2 must be a number greater than call 1.
+  # Without this, a constant uptime_seconds would pass. The runner has no
+  # numeric checks, so a script compares them.
+  - name: "The second reading is strictly greater than the first"
+    custom:
+      run: >-
+        python -c "import sys;
+        a = float(sys.argv[1]); b = float(sys.argv[2]);
+        assert a >= 0 and b >= 0, 'negative uptime: %r, %r' % (a, b);
+        assert b > a, 'uptime did not grow: %r then %r' % (a, b);
+        print('uptime grew', a, b)"
+        "${steps.first.response.json.uptime_seconds}"
+        "${steps.second.response.json.uptime_seconds}"
+    expect:
+      exit: 0
+      stdout_contains: "uptime grew"
