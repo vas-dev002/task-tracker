@@ -116,6 +116,38 @@ export const updateTask = (req: Request, res: Response, next: NextFunction) => {
   }
 };
 
+export const completeTasks = (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const { ids } = req.body ?? {};
+    if (!Array.isArray(ids) || ids.length === 0) {
+      res.status(400).json({ error: 'No task ids given' });
+      return;
+    }
+
+    // Every id is looked up before any task changes, so an unknown id leaves
+    // the whole store untouched.
+    const tasks = ids.map((id: unknown) =>
+      TasksStorage.find((i) => i.id === id),
+    );
+    if (tasks.some((task) => task === undefined)) {
+      res.status(404).json({ error: 'Task not found' });
+      return;
+    }
+
+    const completedTasks = tasks as Task[];
+    for (const task of completedTasks) {
+      task.completed = true;
+    }
+    res.json(completedTasks);
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const deleteTask = (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
