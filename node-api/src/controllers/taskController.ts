@@ -1,15 +1,43 @@
 import { Request, Response, NextFunction } from 'express';
-import { TasksStorage, Task, TaskProtectedFields } from '../models/task';
+import {
+  TasksStorage,
+  Task,
+  TaskProtectedFields,
+  isValidDueDate,
+} from '../models/task';
 import { randomUUID } from 'crypto';
+
+const DUE_DATE_ERROR = 'Due date must be a real date in the form YYYY-MM-DD';
+
+/**
+ * A due date is optional, so an absent value or null both mean "no due date";
+ * anything else must be a real calendar date. Answers 400 itself and returns
+ * true when the value is refused, so every write path validates the same way.
+ */
+const isDueDateRefused = (res: Response, dueDate: unknown): boolean => {
+  if (dueDate === undefined || dueDate === null || isValidDueDate(dueDate)) {
+    return false;
+  }
+  res.status(400).json({ error: DUE_DATE_ERROR });
+  return true;
+};
 
 export const createTask = (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { title } = req.body;
+    const { title, dueDate } = req.body;
     if (!title) {
       res.status(400).json({ message: 'Invalid task data' });
       return;
     }
-    const newTitle: Task = { id: randomUUID(), title, completed: false };
+    if (isDueDateRefused(res, dueDate)) {
+      return;
+    }
+    const newTitle: Task = {
+      id: randomUUID(),
+      title,
+      completed: false,
+      dueDate: dueDate ?? null,
+    };
     TasksStorage.push(newTitle);
     res.status(201).json(newTitle);
   } catch (error) {
@@ -53,9 +81,18 @@ export const updateTask = (req: Request, res: Response, next: NextFunction) => {
       return;
     }
 
+    if (isDueDateRefused(res, patch.dueDate)) {
+      return;
+    }
+
     let updated = false;
     for (const [key, value] of Object.entries(patch)) {
-      if (TaskProtectedFields.includes(key as keyof Task)) {
+      // A key the caller left out leaves its field alone; a protected field
+      // (the id) is never writable through a patch.
+      if (
+        value === undefined ||
+        TaskProtectedFields.includes(key as keyof Task)
+      ) {
         continue;
       }
       if (Object.prototype.hasOwnProperty.call(TasksStorage[taskIndex], key)) {
