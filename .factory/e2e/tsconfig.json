@@ -1,0 +1,14 @@
+{
+  "//": "The locked type check of the step files (ADR 0027), run by the Factory after the output check. Vendored into .factory/e2e/; do not edit in the target repo.",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2022",
+    "lib": ["es2022", "dom"],
+    "types": [],
+    "skipLibCheck": true
+  },
+  "include": ["steps/*.ts", "step_env.d.ts"]
+}
