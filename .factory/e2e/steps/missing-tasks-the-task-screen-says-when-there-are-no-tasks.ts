@@ -5,7 +5,7 @@ import { test } from './shared';
 const { Given, When, Then } = createBdd(test, { tags: '@missing-tasks-the-task-screen-says-when-there-are-no-tasks' });
 
 Given('the task list is empty', async ({ page }) => {
-  await page.route('http://localhost:3000/api/tasks', async (route) => {
+  await page.route(/\/api\/tasks(\?.*)?$/, async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
