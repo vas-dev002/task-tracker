@@ -16,7 +16,13 @@ const TaskStatuses = ['completed', 'open'] as const;
 type TaskStatus = (typeof TaskStatuses)[number];
 
 const isTaskStatus = (value: unknown): value is TaskStatus =>
-  TaskStatuses.includes(value as TaskStatus);
+  TaskStatuses.some((status) => status === value);
+
+/** How each accepted status narrows the list. */
+const statusFilters: Record<TaskStatus, (task: Task) => boolean> = {
+  completed: (task) => task.completed,
+  open: (task) => !task.completed,
+};
 
 /**
  * A due date is optional, so an absent value or null both mean "no due date";
@@ -65,8 +71,7 @@ export const getTasks = (req: Request, res: Response, next: NextFunction) => {
       res.status(400).json({ error: STATUS_ERROR });
       return;
     }
-    const completed = status === 'completed';
-    res.json(TasksStorage.filter((task) => task.completed === completed));
+    res.json(TasksStorage.filter(statusFilters[status]));
   } catch (error) {
     next(error);
   }
