@@ -35,12 +35,3 @@ Given('I created a task {string}', async ({ request }, title: string) => {
     throw new Error(`POST /api/tasks failed: ${response.status()}`);
   }
 });
-
-Given('I created a task {string} due on {string}', async ({ request }, title: string, dueDate: string) => {
-  const response = await request.post('/api/tasks', {
-    data: { title, dueDate },
-  });
-  if (!response.ok()) {
-    throw new Error(`POST /api/tasks failed: ${response.status()}`);
-  }
-});
