@@ -7,14 +7,21 @@ Playwright needs a browser and OS packages, and the app's ports are published to
 the host. In `.factory/e2e/` (the vendored kit) it runs, each with a timeout:
 
     npm ci
-    npx playwright install --with-deps chromium
+    npx playwright install --with-deps chromium   # retried once, then without --with-deps
     npx bddgen
-    npx playwright test       # APP_BASE_URL = acceptance.base_url or rt.base_url
+    npx playwright test       # APP_BASE_URL = acceptance.base_url or rt.base_url,
+                              # APP_BASE_URL_<NAME> for each acceptance.base_urls entry
 
 The JSON reporter writes `playwright-report.json` into the artifacts folder, and
 each scenario in it becomes one ScenarioResult. A skipped scenario counts as
 failed (ADR 0027). A stage that fails before any result exists is one failed
 result named for that stage. This module never raises: failures are results.
+
+The browser install depends on the CI host's apt sources: one third-party source
+answering 403 made it fail with no change to the code (e2e-run-1). So it tries
+`--with-deps` twice, 20 seconds apart, then installs only the browser, without
+system packages, and logs a warning. The tests then decide whether the browser
+works. The stage fails only when the last attempt fails.
 """
 
 from __future__ import annotations
@@ -26,10 +33,12 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from .contract import GherkinScenarioResult, ScenarioResult, StepResult, acceptance_base_url
+from .contract import (GherkinScenarioResult, ScenarioResult, StepResult, acceptance_base_url,
+                       acceptance_base_urls)
 
 log = logging.getLogger("acceptance.gherkin")
 
@@ -41,6 +50,7 @@ NPM_CI_TIMEOUT = 600.0
 BROWSER_TIMEOUT = 600.0
 BDDGEN_TIMEOUT = 120.0
 TESTS_TIMEOUT = 1200.0
+BROWSER_RETRY_DELAY = 20.0  # seconds before the second `--with-deps` attempt
 _OUTPUT_LIMIT = 4000  # characters of a stage's output kept in one failure
 
 SKIPPED_MESSAGE = "skipped (counts as failed, ADR 0027)"
@@ -79,17 +89,18 @@ def base_url(rt, rt_spec) -> Optional[str]:
 
 
 def run(rt, rt_spec, workspace, artifacts, *, runner: ProcessRunner = run_process,
-        which: Callable[[str], Optional[str]] = shutil.which) -> list[ScenarioResult]:
+        which: Callable[[str], Optional[str]] = shutil.which,
+        sleep: Callable[[float], None] = time.sleep) -> list[ScenarioResult]:
     """Run the Gherkin tests in `<workspace>/.factory/e2e` and return their results."""
     try:
         return _run(rt, rt_spec, os.path.abspath(workspace), os.path.abspath(artifacts),
-                    runner, which)
+                    runner, which, sleep)
     except Exception as exc:  # noqa: BLE001 - a crash here is a failed acceptance, not a crash
         log.error("gherkin phase failed to run: %s", exc)
         return [_stage_failure("gherkin phase", f"could not run: {exc}")]
 
 
-def _run(rt, rt_spec, workspace, artifacts, runner, which) -> list[ScenarioResult]:
+def _run(rt, rt_spec, workspace, artifacts, runner, which, sleep) -> list[ScenarioResult]:
     e2e_dir = os.path.join(workspace, E2E_DIR)
     if not os.path.isfile(os.path.join(e2e_dir, "package.json")):
         return [_stage_failure("gherkin phase",
@@ -110,17 +121,16 @@ def _run(rt, rt_spec, workspace, artifacts, runner, which) -> list[ScenarioResul
     if url:
         env["APP_BASE_URL"] = url
     log.info("gherkin phase: APP_BASE_URL=%s", url or "(kit default)")
+    for variable, named_url in acceptance_base_urls(rt_spec).items():
+        env[variable] = named_url
+        log.info("gherkin phase: %s=%s", variable, named_url)
 
-    stages = [
-        ("npm ci", [npm, "ci", "--no-audit", "--no-fund"], NPM_CI_TIMEOUT),
-        ("browser install", [npx, "playwright", "install", "--with-deps", "chromium"],
-         BROWSER_TIMEOUT),
-        ("bddgen", [npx, "bddgen"], BDDGEN_TIMEOUT),
-    ]
-    for name, args, timeout in stages:
-        failure = _run_stage(name, args, timeout, e2e_dir, env, runner)
-        if failure:
-            return [failure]
+    failure = (_run_stage("npm ci", [npm, "ci", "--no-audit", "--no-fund"], NPM_CI_TIMEOUT,
+                          e2e_dir, env, runner)
+               or _install_browser(npx, e2e_dir, env, runner, sleep)
+               or _run_stage("bddgen", [npx, "bddgen"], BDDGEN_TIMEOUT, e2e_dir, env, runner))
+    if failure:
+        return [failure]
 
     name, timeout = "playwright test", TESTS_TIMEOUT
     args = [npx, "playwright", "test", "--reporter=list,json"]
@@ -164,6 +174,30 @@ def _run_stage(name, args, timeout, cwd, env, runner) -> Optional[ScenarioResult
     if result.returncode == 0:
         return None
     return _stage_failure(name, f"exit {result.returncode}: {_clip(result.output)}")
+
+
+def _install_browser(npx, cwd, env, runner, sleep) -> Optional[ScenarioResult]:
+    """Install Chromium: `--with-deps`, the same again after a pause, then the
+    browser alone. A failed result for the last attempt, or None once one passes."""
+    name = "browser install"
+    with_deps = [npx, "playwright", "install", "--with-deps", "chromium"]
+    attempts = [(with_deps, 0.0), (with_deps, BROWSER_RETRY_DELAY),
+                ([npx, "playwright", "install", "chromium"], 0.0)]
+    failure = None
+    for number, (args, delay) in enumerate(attempts, 1):
+        if delay:
+            sleep(delay)
+        log.info("gherkin phase: %s, attempt %d of %d: %s", name, number, len(attempts),
+                 " ".join(args[1:]))
+        failure = _run_stage(name, args, BROWSER_TIMEOUT, cwd, env, runner)
+        if failure is None:
+            if number == len(attempts):
+                log.warning("gherkin phase: installed Chromium without its system packages, "
+                            "because `--with-deps` failed twice; the tests decide whether it works")
+            return None
+        log.warning("gherkin phase: %s, attempt %d of %d failed: %s", name, number,
+                    len(attempts), failure["steps"][0]["failures"][0])
+    return failure
 
 
 def _stage_failure(stage: str, message: str) -> ScenarioResult:
