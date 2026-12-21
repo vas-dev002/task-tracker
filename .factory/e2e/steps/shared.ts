@@ -117,3 +117,20 @@ Given('the task list holds {int} open tasks named {string} to {string}', async (
 
   await stubTaskApi(page, ctx);
 });
+
+Given('I created a completed task {string}', async ({ request }, title: string) => {
+  const createResponse = await request.post('/api/tasks', {
+    data: { title },
+  });
+  if (!createResponse.ok()) {
+    throw new Error(`POST /api/tasks failed: ${createResponse.status()}`);
+  }
+  const task = await createResponse.json() as { id: string | number };
+
+  const completeResponse = await request.patch(`/api/tasks/${task.id}`, {
+    data: { completed: true },
+  });
+  if (!completeResponse.ok()) {
+    throw new Error(`PATCH /api/tasks/${task.id} failed: ${completeResponse.status()}`);
+  }
+});
