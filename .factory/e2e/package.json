@@ -1,0 +1,10 @@
+{
+  "name": "factory-e2e-kit",
+  "private": true,
+  "description": "Vendored by the Software Factory into .factory/e2e/ for Gherkin acceptance (ADR 0027). Do not edit in the target repo.",
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "playwright-bdd": "9.2.1",
+    "typescript": "6.0.3"
+  }
+}

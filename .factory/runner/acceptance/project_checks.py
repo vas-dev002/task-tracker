@@ -35,6 +35,8 @@ import fnmatch
 import os
 import shlex
 
+from .contract import ProjectCheck, ProjectCheckResult, RuntimeManifest
+
 # Directories discovery never descends into (dependencies, build output, VCS).
 _SKIP_DIRS = {
     ".git", "node_modules", "vendor", "bin", "obj", "target", "dist",
@@ -107,7 +109,7 @@ def discover(workspace):
     return hits
 
 
-def _discovered_checks(workspace):
+def _discovered_checks(workspace) -> list[ProjectCheck]:
     checks = []
     for eco, reldir in discover(workspace):
         for label, cmd, kind in eco.commands:
@@ -118,7 +120,7 @@ def _discovered_checks(workspace):
     return checks
 
 
-def _override_checks(declared):
+def _override_checks(declared: list[ProjectCheck]) -> list[ProjectCheck]:
     checks = []
     for d in declared:
         checks.append({
@@ -130,7 +132,7 @@ def _override_checks(declared):
     return checks
 
 
-def plan(rt_spec, workspace):
+def plan(rt_spec: RuntimeManifest, workspace) -> list[ProjectCheck]:
     """The checks to run: the contract's `checks:` override if present, else
     discovery over the workspace."""
     declared = rt_spec.get("checks")
@@ -170,12 +172,12 @@ def _is_browser_launch_failure(res) -> bool:
     return any(signature in output for signature in _BROWSER_LAUNCH_FAILURE)
 
 
-def _result(check, status, exit_code, detail):
+def _result(check: ProjectCheck, status, exit_code, detail) -> ProjectCheckResult:
     return {"name": check["name"], "cwd": check.get("cwd") or ".",
             "status": status, "exit": exit_code, "detail": detail}
 
 
-def run(rt, checks):
+def run(rt, checks: list[ProjectCheck]) -> list[ProjectCheckResult]:
     """Run each check in the container via `rt.exec`; return result dicts.
 
     status is "pass" | "fail" | "skip". See the module docstring for the policy."""

@@ -1,8 +1,9 @@
 """Load and lightly validate the runtime manifest and scenario files.
 
 Validation is intentionally shallow — enough to give a clear error at load time
-instead of a confusing crash mid-run, not a full schema. Deeper checks live where
-the data is used (Runtime for the runtime block, drivers for step shapes).
+instead of a confusing crash mid-run, not a full schema. Scenario expectation,
+browser-step and duplicate-key rules come from the shared contract validator.
+Runtime bring-up and driver execution retain their own operational checks.
 """
 
 from __future__ import annotations
@@ -11,39 +12,49 @@ import pathlib
 
 import yaml
 
-APP_TYPES = {"http", "cli", "browser", "library", "custom"}
+from .contract import (
+    APP_TYPES as APP_TYPES, DslManifest, RuntimeManifest, Scenario,
+    validate_scenario, validate_runtime, validate_dsl,
+)
 
 
 class ManifestError(ValueError):
     pass
 
 
-def load_runtime(path):
+def load_runtime(path) -> RuntimeManifest:
     """Parse `.factory/runtime.yml` → dict. Raises ManifestError on hard problems."""
     p = pathlib.Path(path)
     if not p.is_file():
         raise ManifestError(f"runtime manifest not found: {path}")
     data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
 
-    app = data.get("app") or {}
-    atype = app.get("type")
-    if atype not in APP_TYPES:
-        raise ManifestError(
-            f"app.type must be one of {sorted(APP_TYPES)}, got {atype!r} ({path})"
-        )
-    checks = data.get("checks")
-    if checks is not None:
-        if not isinstance(checks, list):
-            raise ManifestError(f"`checks` must be a list of {{name?, run, cwd?}} ({path})")
-        for i, c in enumerate(checks):
-            if not isinstance(c, dict) or not c.get("run"):
-                raise ManifestError(f"checks[{i}] needs a 'run' command ({path})")
+    validation = validate_runtime(data)
+    if validation.errors:
+        raise ManifestError(f"{validation.errors[0]} ({path})")
     data.setdefault("runtime", {})
     data.setdefault("run", {})
     return data
 
 
-def load_scenarios(directory):
+def load_dsl(path) -> DslManifest:
+    """Parse `.factory/dsl.yml` → {verbs: {verb: binding, ...}} (ADR 0018).
+
+    Returns {} when the file is absent — the DSL layer is optional, so a repo with
+    no bindings runs exactly as before. Validation is shallow (a clear load-time
+    error, not a full schema): `verbs` must be a mapping; the per-binding shape is
+    checked where it's expanded (drivers)."""
+    p = pathlib.Path(path)
+    if not p.is_file():
+        return {}
+    data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    validation = validate_dsl(data)
+    if validation.errors:
+        raise ManifestError(f"{validation.errors[0]} ({path})")
+    return data
+
+
+def load_scenarios(directory) -> list[Scenario]:
     """Parse every `.factory/scenarios/*.yml` → [dict], sorted by filename.
 
     Returns [] when the directory is absent or empty — a task may be behaviourally
@@ -54,12 +65,16 @@ def load_scenarios(directory):
         return []
 
     files = sorted([*d.glob("*.yml"), *d.glob("*.yaml")])
-    scenarios = []
+    scenarios: list[Scenario] = []
     for f in files:
-        doc = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+        scenario_yaml = f.read_text(encoding="utf-8")
+        doc = yaml.safe_load(scenario_yaml) or {}
         steps = doc.get("steps")
         if not isinstance(steps, list) or not steps:
             raise ManifestError(f"{f.name}: missing or empty 'steps'")
+        problems = validate_scenario(scenario_yaml, doc)
+        if problems:
+            raise ManifestError(f"{f.name}: " + "; ".join(problems))
         doc.setdefault("scenario", f.stem)
         doc["_file"] = f.name
         scenarios.append(doc)

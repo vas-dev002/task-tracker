@@ -17,29 +17,43 @@ from __future__ import annotations
 
 import re
 
+from .contract import validate_expect as validate_expect  # compatibility export
+
 _TOKEN = re.compile(r"\$\{([^}]+)\}")
 
 
 # --- interpolation -----------------------------------------------------------
 
-def interpolate(value, steps):
+def interpolate(value, steps, with_params=None):
+    """Resolve `${…}` references in a value. `${steps.<id>…}` reads earlier steps'
+    results; `${with.<name>…}` reads a DSL step's params, available only when a
+    verb binding is being expanded (see drivers). A single-token string keeps the
+    referenced type; an embedded token is stringified."""
+    namespace = {"steps": steps}
+    if with_params is not None:
+        namespace["with"] = with_params
+    return _interp(value, namespace)
+
+
+def _interp(value, namespace):
     if isinstance(value, str):
         whole = _TOKEN.fullmatch(value)
         if whole:                               # single token → preserve type
-            return _resolve(whole.group(1), steps)
-        return _TOKEN.sub(lambda m: str(_resolve(m.group(1), steps)), value)
+            return _resolve(whole.group(1), namespace)
+        return _TOKEN.sub(lambda m: str(_resolve(m.group(1), namespace)), value)
     if isinstance(value, dict):
-        return {k: interpolate(v, steps) for k, v in value.items()}
+        return {k: _interp(v, namespace) for k, v in value.items()}
     if isinstance(value, list):
-        return [interpolate(v, steps) for v in value]
+        return [_interp(v, namespace) for v in value]
     return value
 
 
-def _resolve(path, steps):
+def _resolve(path, namespace):
     parts = path.strip().split(".")
-    if parts[0] != "steps":
-        raise KeyError(f"reference ${{{path}}} must start with 'steps.'")
-    cur = steps
+    root = parts[0]
+    if root not in namespace:
+        raise KeyError(f"reference ${{{path}}} must start with one of {sorted(namespace)}")
+    cur = namespace[root]
     for part in parts[1:]:
         if isinstance(cur, dict):
             if part not in cur:
@@ -200,32 +214,3 @@ _CHECKS = {
     "visible": _visible,
     "console_errors": _console_errors,
 }
-
-
-# Checks whose value is a substring / selector / path the runner searches for: a
-# blank value is never satisfiable, so it's an authoring mistake rather than a
-# test that legitimately fails.
-_NONEMPTY_VALUE_CHECKS = frozenset({
-    "body_contains", "stdout_contains", "file_exists",
-    "url_contains", "text_visible", "visible",
-})
-
-
-def validate_expect(expect):
-    """Statically validate an `expect` mapping against the vocabulary.
-
-    Returns a list of problems ([] == usable). Catches the authoring mistakes the
-    runner can otherwise only surface at run time: an unknown check key, a blank
-    substring/selector (`text_visible: ""`), or a `console_errors` that isn't an
-    integer count (`console_errors: []` instead of `0`). Callers run this before a
-    scenario is written so a bad one is repaired rather than failing in CI.
-    """
-    problems = []
-    for key, want in (expect or {}).items():
-        if key not in _CHECKS:
-            problems.append(f"unknown expect {key!r}")
-        elif key in _NONEMPTY_VALUE_CHECKS and not str("" if want is None else want).strip():
-            problems.append(f"{key} needs a non-empty value, got {want!r}")
-        elif key == "console_errors" and (isinstance(want, bool) or not isinstance(want, int)):
-            problems.append(f"console_errors must be an integer count (e.g. 0), got {want!r}")
-    return problems
