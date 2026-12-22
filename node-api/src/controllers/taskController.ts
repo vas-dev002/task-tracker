@@ -63,18 +63,37 @@ export const createTask = (req: Request, res: Response, next: NextFunction) => {
   }
 };
 
+/**
+ * The search text a listing was asked for; anything that is not a string
+ * (absent, repeated, empty) means "no search", so no title is ruled out.
+ */
+const searchTextOf = (search: unknown): string =>
+  typeof search === 'string' ? search : '';
+
+/**
+ * True when the task's title contains the search text (already lowercased),
+ * ignoring case. A stored title that is not a string cannot match, rather than
+ * failing the whole listing.
+ */
+const titleContains = (task: Task, needle: string): boolean =>
+  typeof task.title === 'string' && task.title.toLowerCase().includes(needle);
+
 export const getTasks = (req: Request, res: Response, next: NextFunction) => {
   try {
     const { status } = req.query;
-    if (status === undefined) {
-      res.json(TasksStorage);
-      return;
-    }
-    if (!isTaskStatus(status)) {
+    if (status !== undefined && !isTaskStatus(status)) {
       res.status(400).json({ error: STATUS_ERROR });
       return;
     }
-    res.json(TasksStorage.filter(statusFilters[status]));
+
+    const needle = searchTextOf(req.query.search).toLowerCase();
+    res.json(
+      TasksStorage.filter(
+        (task) =>
+          (status === undefined || statusFilters[status](task)) &&
+          (needle === '' || titleContains(task, needle)),
+      ),
+    );
   } catch (error) {
     next(error);
   }
