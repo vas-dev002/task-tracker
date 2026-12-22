@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { test } from './shared';
 
-const { Given, When, Then } = createBdd(test, { tags: '@bulk-complete-completing-no-tasks-is-refused' });
+const { When, Then } = createBdd(test, { tags: '@bulk-complete-completing-no-tasks-is-refused' });
 
 When('I complete no tasks', async ({ request, ctx }) => {
   ctx.response = await request.post('/api/tasks/complete', {

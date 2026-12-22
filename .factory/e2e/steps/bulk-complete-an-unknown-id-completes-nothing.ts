@@ -2,12 +2,17 @@ import { expect } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { test } from './shared';
 
-const { Given, When, Then } = createBdd(test, { tags: '@bulk-complete-an-unknown-id-completes-nothing' });
+const { When, Then } = createBdd(test, { tags: '@bulk-complete-an-unknown-id-completes-nothing' });
 
 When('I complete the task {string} together with the unknown id {string}', async ({ request, ctx }, title: string, unknownId: string) => {
-  const task = ctx.createdTasks.find((item) => item.title === title);
+  const listResponse = await request.get('/api/tasks');
+  if (!listResponse.ok()) {
+    throw new Error(`GET /api/tasks failed: ${listResponse.status()}`);
+  }
+  const tasks = await listResponse.json() as Array<{ id: string; title: string }>;
+  const task = tasks.find((item) => item.title === title);
   if (!task) {
-    throw new Error(`Task "${title}" was not created`);
+    throw new Error(`Task "${title}" is missing from GET /api/tasks`);
   }
 
   ctx.response = await request.post('/api/tasks/complete', {

@@ -10,6 +10,9 @@ import { randomUUID } from 'crypto';
 
 const DUE_DATE_ERROR = 'Due date must be a real date in the form YYYY-MM-DD';
 
+/** Upper bound on one bulk-complete request, so a huge id list is refused early. */
+const MAX_BULK_COMPLETE_IDS = 100;
+
 /**
  * A due date is optional, so an absent value or null both mean "no due date";
  * anything else must be a real calendar date. Answers 400 itself and returns
@@ -123,26 +126,39 @@ export const completeTasks = (
 ) => {
   try {
     const { ids } = req.body ?? {};
-    if (!Array.isArray(ids) || ids.length === 0) {
+    if (
+      !Array.isArray(ids) ||
+      ids.length === 0 ||
+      ids.length > MAX_BULK_COMPLETE_IDS ||
+      ids.some((id) => typeof id !== 'string')
+    ) {
       res.status(400).json({ error: 'No task ids given' });
       return;
     }
 
-    // Every id is looked up before any task changes, so an unknown id leaves
-    // the whole store untouched.
-    const tasks = ids.map((id: unknown) =>
-      TasksStorage.find((i) => i.id === id),
+    // One lookup table per request: every id is resolved before any task
+    // changes, so an unknown id leaves the whole store untouched.
+    const tasksById = new Map<string, Task>(
+      TasksStorage.map((task): [string, Task] => [task.id, task]),
     );
-    if (tasks.some((task) => task === undefined)) {
-      res.status(404).json({ error: 'Task not found' });
-      return;
+    const tasks: Task[] = [];
+    const seen = new Set<string>();
+    for (const id of ids as string[]) {
+      const task = tasksById.get(id);
+      if (task === undefined) {
+        res.status(404).json({ error: 'Task not found' });
+        return;
+      }
+      if (!seen.has(id)) {
+        seen.add(id);
+        tasks.push(task);
+      }
     }
 
-    const completedTasks = tasks as Task[];
-    for (const task of completedTasks) {
+    for (const task of tasks) {
       task.completed = true;
     }
-    res.json(completedTasks);
+    res.json(tasks);
   } catch (error) {
     next(error);
   }

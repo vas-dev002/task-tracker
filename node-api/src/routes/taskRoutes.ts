@@ -10,10 +10,11 @@ import {
 
 const router = Router();
 
-router.get('/', getTasks);
-router.get('/:id', getTaskById);
+// Literal paths first, so they never depend on how `/:id` matches.
 router.post('/', createTask);
 router.post('/complete', completeTasks);
+router.get('/', getTasks);
+router.get('/:id', getTaskById);
 router.patch('/:id', updateTask);
 router.delete('/:id', deleteTask);
 

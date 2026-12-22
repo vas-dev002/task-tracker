@@ -9,12 +9,6 @@ export type TaskFixture = {
   completed: boolean;
 };
 
-export type StoredTask = {
-  id: string | number;
-  title: string;
-  completed: boolean;
-};
-
 export type Ctx = Record<string, unknown> & {
   taskId?: string;
   responseStatus?: number;
@@ -22,12 +16,11 @@ export type Ctx = Record<string, unknown> & {
   response?: APIResponse;
   responseText?: string;
   tasks: TaskFixture[];
-  createdTasks: StoredTask[];
 };
 
 export const test = base.extend<{ ctx: Ctx }>({
   ctx: async ({}, use) => {
-    await use({ tasks: [], createdTasks: [] });
+    await use({ tasks: [] });
   },
 });
 
@@ -42,14 +35,30 @@ Given('a task {string} was created through the API', async ({ request }, title: 
   }
 });
 
-Given('I created a task {string}', async ({ request, ctx }, title: string) => {
+Given('I created a task {string}', async ({ request }, title: string) => {
   const response = await request.post('/api/tasks', {
     data: { title },
   });
   if (!response.ok()) {
     throw new Error(`POST /api/tasks failed: ${response.status()}`);
   }
-  ctx.createdTasks.push(await response.json() as StoredTask);
+});
+
+Given('I created a completed task {string}', async ({ request }, title: string) => {
+  const created = await request.post('/api/tasks', {
+    data: { title },
+  });
+  if (!created.ok()) {
+    throw new Error(`POST /api/tasks failed: ${created.status()}`);
+  }
+  const task = await created.json();
+
+  const completed = await request.patch(`/api/tasks/${task.id}`, {
+    data: { completed: true },
+  });
+  if (!completed.ok()) {
+    throw new Error(`PATCH /api/tasks/${task.id} failed: ${completed.status()}`);
+  }
 });
 
 /** Serves `ctx.tasks` in place of the real API, so a step only has to fill it. */
@@ -124,22 +133,4 @@ Given('the task list holds {int} open tasks named {string} to {string}', async (
   }
 
   await stubTaskApi(page, ctx);
-});
-
-Given('I created a completed task {string}', async ({ request, ctx }, title: string) => {
-  const createResponse = await request.post('/api/tasks', {
-    data: { title },
-  });
-  if (!createResponse.ok()) {
-    throw new Error(`POST /api/tasks failed: ${createResponse.status()}`);
-  }
-  const task = await createResponse.json() as StoredTask;
-  ctx.createdTasks.push(task);
-
-  const completeResponse = await request.patch(`/api/tasks/${task.id}`, {
-    data: { completed: true },
-  });
-  if (!completeResponse.ok()) {
-    throw new Error(`PATCH /api/tasks/${task.id} failed: ${completeResponse.status()}`);
-  }
 });

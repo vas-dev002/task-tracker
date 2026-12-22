@@ -2,13 +2,18 @@ import { expect } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { test } from './shared';
 
-const { Given, When, Then } = createBdd(test, { tags: '@bulk-complete-several-tasks-are-completed-at-once' });
+const { When, Then } = createBdd(test, { tags: '@bulk-complete-several-tasks-are-completed-at-once' });
 
 When('I complete the tasks {string} and {string} together', async ({ request, ctx }, firstTitle: string, secondTitle: string) => {
+  const listResponse = await request.get('/api/tasks');
+  if (!listResponse.ok()) {
+    throw new Error(`GET /api/tasks failed: ${listResponse.status()}`);
+  }
+  const tasks = await listResponse.json() as Array<{ id: string; title: string }>;
   const ids = [firstTitle, secondTitle].map((title) => {
-    const task = ctx.createdTasks.find((item) => item.title === title);
+    const task = tasks.find((item) => item.title === title);
     if (!task) {
-      throw new Error(`Task "${title}" was not created`);
+      throw new Error(`Task "${title}" is missing from GET /api/tasks`);
     }
     return task.id;
   });
