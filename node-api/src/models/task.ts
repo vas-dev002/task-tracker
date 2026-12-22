@@ -10,7 +10,7 @@ export interface Task {
 
 export const TaskProtectedFields: (keyof Task)[] = ['id'];
 
-export const MAX_TITLE_LENGTH = 200;
+export const MAX_TITLE_LENGTH = 100;
 
 /**
  * Why a new task's title is refused, or null when the title is acceptable: a
