@@ -5,11 +5,12 @@ import { Task } from '@shared/models/task';
 import { useTasksApi } from '../hooks/use-tasks-api';
 import { AddTaskDialog } from './add-task-dialog';
 import { Table, Button, Checkbox, Space, Popconfirm, Card, message } from 'antd';
-import { PlusOutlined, DeleteOutlined } from '@ant-design/icons';
+import { ClearOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 
 export const TaskGrid: React.FC = () => {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isClearingCompleted, setIsClearingCompleted] = useState(false);
   const { useGetTasks, useCreateTask, useUpdateTask, useDeleteTask } = useTasksApi();
 
   const { data: tasks = [], isLoading, error } = useGetTasks();
@@ -68,6 +69,23 @@ export const TaskGrid: React.FC = () => {
     });
   };
 
+  const handleClearCompleted = async () => {
+    const completedTasks = tasks.filter((task) => task.completed);
+
+    setIsClearingCompleted(true);
+    const results = await Promise.allSettled(
+      completedTasks.map((task) => deleteTaskMutation.mutateAsync(task.id))
+    );
+    setIsClearingCompleted(false);
+
+    if (results.some((result) => result.status === 'rejected')) {
+      message.error('Failed to delete task');
+      return;
+    }
+
+    message.success('Completed tasks cleared');
+  };
+
   const columns: ColumnsType<Task> = [
     {
       title: 'Status',
@@ -117,9 +135,19 @@ export const TaskGrid: React.FC = () => {
       <Card
         title="Task Manager"
         extra={
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleAddTask}>
-            Add Task
-          </Button>
+          <Space>
+            <Button
+              icon={<ClearOutlined />}
+              onClick={handleClearCompleted}
+              disabled={completedCount === 0 || isClearingCompleted}
+              loading={isClearingCompleted}
+            >
+              Clear completed
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={handleAddTask}>
+              Add Task
+            </Button>
+          </Space>
         }
       >
         {tasks.length > 0 && (
