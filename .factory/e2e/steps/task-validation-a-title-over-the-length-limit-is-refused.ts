@@ -1,12 +1,12 @@
 import { expect } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { test } from './shared';
+import { titleOfLength } from './title-of-length';
 
 const { Given, When, Then } = createBdd(test, { tags: '@task-validation-a-title-over-the-length-limit-is-refused' });
 
 When('I create a task with a title of {int} characters', async ({ request, ctx }, length: number) => {
-  const prefix = 'limit-over-101-';
-  const title = prefix + 'x'.repeat(length - prefix.length);
+  const title = titleOfLength(`limit-over-${length}-`, length);
 
   const response = await request.post('/api/tasks', { data: { title } });
   ctx.responseStatus = response.status();
