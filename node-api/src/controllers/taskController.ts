@@ -25,6 +25,48 @@ const statusFilters: Record<TaskStatus, (task: Task) => boolean> = {
   open: (task) => !task.completed,
 };
 
+/** The two values a caller may order the task list with. */
+const TaskSorts = ['title', 'dueDate'] as const;
+type TaskSort = (typeof TaskSorts)[number];
+
+const SORT_ERROR = 'Sort must be title or dueDate';
+
+const isTaskSort = (value: unknown): value is TaskSort =>
+  TaskSorts.some((sort) => sort === value);
+
+/** Titles are ordered A to Z ignoring case, ties left in storage order. */
+const compareTitles = (a: Task, b: Task): number => {
+  const left = a.title.toLowerCase();
+  const right = b.title.toLowerCase();
+  if (left < right) {
+    return -1;
+  }
+  return left > right ? 1 : 0;
+};
+
+/**
+ * Due dates are ordered earliest first, with undated tasks last. A due date is
+ * stored as YYYY-MM-DD, so a lexical comparison is a chronological one.
+ */
+const compareDueDates = (a: Task, b: Task): number => {
+  if (a.dueDate === b.dueDate) {
+    return 0;
+  }
+  if (a.dueDate === null) {
+    return 1;
+  }
+  if (b.dueDate === null) {
+    return -1;
+  }
+  return a.dueDate < b.dueDate ? -1 : 1;
+};
+
+/** How each accepted sort orders the list. */
+const sortOrders: Record<TaskSort, (a: Task, b: Task) => number> = {
+  title: compareTitles,
+  dueDate: compareDueDates,
+};
+
 /**
  * A due date is optional, so an absent value or null both mean "no due date";
  * anything else must be a real calendar date. Answers 400 itself and returns
@@ -80,20 +122,23 @@ const titleContains = (task: Task, needle: string): boolean =>
 
 export const getTasks = (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { status } = req.query;
+    const { status, sort } = req.query;
     if (status !== undefined && !isTaskStatus(status)) {
       res.status(400).json({ error: STATUS_ERROR });
       return;
     }
+    if (sort !== undefined && !isTaskSort(sort)) {
+      res.status(400).json({ error: SORT_ERROR });
+      return;
+    }
 
     const needle = searchTextOf(req.query.search).toLowerCase();
-    res.json(
-      TasksStorage.filter(
-        (task) =>
-          (status === undefined || statusFilters[status](task)) &&
-          (needle === '' || titleContains(task, needle)),
-      ),
+    const tasks = TasksStorage.filter(
+      (task) =>
+        (status === undefined || statusFilters[status](task)) &&
+        (needle === '' || titleContains(task, needle)),
     );
+    res.json(sort === undefined ? tasks : tasks.sort(sortOrders[sort]));
   } catch (error) {
     next(error);
   }
