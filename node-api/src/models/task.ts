@@ -10,6 +10,23 @@ export interface Task {
 
 export const TaskProtectedFields: (keyof Task)[] = ['id'];
 
+export const MAX_TITLE_LENGTH = 200;
+
+/**
+ * Why a new task's title is refused, or null when the title is acceptable: a
+ * title is required, must not be only spaces, and must be at most
+ * MAX_TITLE_LENGTH characters long.
+ */
+export const titleRefusalReason = (value: unknown): string | null => {
+  if (typeof value !== 'string' || value.trim() === '') {
+    return 'Title is required';
+  }
+  if (value.length > MAX_TITLE_LENGTH) {
+    return `Title must be at most ${MAX_TITLE_LENGTH} characters`;
+  }
+  return null;
+};
+
 const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**

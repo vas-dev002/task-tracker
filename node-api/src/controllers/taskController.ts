@@ -4,10 +4,26 @@ import {
   Task,
   TaskProtectedFields,
   isValidDueDate,
+  titleRefusalReason,
 } from '../models/task';
 import { randomUUID } from 'crypto';
 
 const DUE_DATE_ERROR = 'Due date must be a real date in the form YYYY-MM-DD';
+
+const STATUS_ERROR = 'Status must be completed or open';
+
+/** The two values a caller may filter the task list with. */
+const TaskStatuses = ['completed', 'open'] as const;
+type TaskStatus = (typeof TaskStatuses)[number];
+
+const isTaskStatus = (value: unknown): value is TaskStatus =>
+  TaskStatuses.some((status) => status === value);
+
+/** How each accepted status narrows the list. */
+const statusFilters: Record<TaskStatus, (task: Task) => boolean> = {
+  completed: (task) => task.completed,
+  open: (task) => !task.completed,
+};
 
 /**
  * A due date is optional, so an absent value or null both mean "no due date";
@@ -25,8 +41,10 @@ const isDueDateRefused = (res: Response, dueDate: unknown): boolean => {
 export const createTask = (req: Request, res: Response, next: NextFunction) => {
   try {
     const { title, dueDate } = req.body;
-    if (!title) {
-      res.status(400).json({ message: 'Invalid task data' });
+    const titleRefusal = titleRefusalReason(title);
+    if (titleRefusal) {
+      // A refused title creates no task, so the caller is told why.
+      res.status(400).json({ error: titleRefusal });
       return;
     }
     if (isDueDateRefused(res, dueDate)) {
@@ -47,26 +65,33 @@ export const createTask = (req: Request, res: Response, next: NextFunction) => {
 
 /**
  * The search text a listing was asked for; anything that is not a string
- * (absent, repeated, empty) means "no search", so every task is listed.
+ * (absent, repeated, empty) means "no search", so no title is ruled out.
  */
 const searchTextOf = (search: unknown): string =>
   typeof search === 'string' ? search : '';
 
+/**
+ * True when the task's title contains the search text (already lowercased),
+ * ignoring case. A stored title that is not a string cannot match, rather than
+ * failing the whole listing.
+ */
+const titleContains = (task: Task, needle: string): boolean =>
+  typeof task.title === 'string' && task.title.toLowerCase().includes(needle);
+
 export const getTasks = (req: Request, res: Response, next: NextFunction) => {
   try {
-    const search = searchTextOf(req.query.search);
-    if (search === '') {
-      res.json(TasksStorage);
+    const { status } = req.query;
+    if (status !== undefined && !isTaskStatus(status)) {
+      res.status(400).json({ error: STATUS_ERROR });
       return;
     }
-    const needle = search.toLowerCase();
-    // A stored title that is not a string (the write paths only check that a
-    // title is present) simply cannot match, rather than failing the listing.
+
+    const needle = searchTextOf(req.query.search).toLowerCase();
     res.json(
       TasksStorage.filter(
         (task) =>
-          typeof task.title === 'string' &&
-          task.title.toLowerCase().includes(needle),
+          (status === undefined || statusFilters[status](task)) &&
+          (needle === '' || titleContains(task, needle)),
       ),
     );
   } catch (error) {

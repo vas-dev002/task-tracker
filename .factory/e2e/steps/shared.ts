@@ -44,6 +44,23 @@ Given('I created a task {string}', async ({ request }, title: string) => {
   }
 });
 
+Given('I created a completed task {string}', async ({ request }, title: string) => {
+  const created = await request.post('/api/tasks', {
+    data: { title },
+  });
+  if (!created.ok()) {
+    throw new Error(`POST /api/tasks failed: ${created.status()}`);
+  }
+  const task = await created.json();
+
+  const completed = await request.patch(`/api/tasks/${task.id}`, {
+    data: { completed: true },
+  });
+  if (!completed.ok()) {
+    throw new Error(`PATCH /api/tasks/${task.id} failed: ${completed.status()}`);
+  }
+});
+
 /** Serves `ctx.tasks` in place of the real API, so a step only has to fill it. */
 async function stubTaskApi(page: Page, ctx: Ctx) {
   await page.route(/\/api\/tasks(?:\/\d+)?$/, async (route) => {
