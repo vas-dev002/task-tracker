@@ -34,10 +34,18 @@ const SORT_ERROR = 'Sort must be title or dueDate';
 const isTaskSort = (value: unknown): value is TaskSort =>
   TaskSorts.some((sort) => sort === value);
 
+/**
+ * The text a title is ordered by: lowercased, so the comparison ignores case.
+ * A stored title that is not a string sorts as empty, rather than failing the
+ * whole listing.
+ */
+const titleKey = (task: Task): string =>
+  typeof task.title === 'string' ? task.title.toLowerCase() : '';
+
 /** Titles are ordered A to Z ignoring case, ties left in storage order. */
 const compareTitles = (a: Task, b: Task): number => {
-  const left = a.title.toLowerCase();
-  const right = b.title.toLowerCase();
+  const left = titleKey(a);
+  const right = titleKey(b);
   if (left < right) {
     return -1;
   }
