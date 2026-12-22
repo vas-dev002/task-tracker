@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { test } from './shared';
-import { titleOfLength } from './title-of-length';
+import { titleOfLength } from '../title-of-length';
 
 const { Given, When, Then } = createBdd(test, { tags: '@task-validation-a-title-at-the-length-limit-is-accepted' });
 
