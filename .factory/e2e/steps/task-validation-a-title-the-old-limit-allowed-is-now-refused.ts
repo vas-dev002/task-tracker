@@ -11,7 +11,7 @@ When('I create a task with a title of {int} characters', async ({ request, ctx }
 
   const response = await request.post('/api/tasks', { data: { title } });
   ctx.responseStatus = response.status();
-  ctx.responseBody = await response.json();
+  ctx.response = response;
 });
 
 Then('the response status is {int}', async ({ ctx }, status: number) => {

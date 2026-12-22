@@ -1,5 +1,5 @@
 /**
- * A unique title of exactly `length` characters: `prefix` padded with `x`.
+ * A title of exactly `length` characters: `prefix` padded with `x`.
  *
  * Not a step file, and deliberately outside `steps/*.ts` so the kit does not
  * load it as a step definition or require a scenario tag for it. The `When`
