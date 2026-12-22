@@ -4,12 +4,14 @@ import React, { useState } from 'react';
 import { Task } from '@shared/models/task';
 import { useTasksApi } from '../hooks/use-tasks-api';
 import { AddTaskDialog } from './add-task-dialog';
+import { EditTaskDialog } from './edit-task-dialog';
 import { Table, Button, Checkbox, Space, Popconfirm, Card, message } from 'antd';
 import { ClearOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 
 export const TaskGrid: React.FC = () => {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [isClearingCompleted, setIsClearingCompleted] = useState(false);
   const { useGetTasks, useCreateTask, useUpdateTask, useDeleteTask } = useTasksApi();
 
@@ -50,6 +52,33 @@ export const TaskGrid: React.FC = () => {
       {
         onSuccess: () => {
           message.success(task.completed ? 'Task marked as incomplete' : 'Task completed');
+        },
+        onError: () => {
+          message.error('Failed to update task');
+        },
+      }
+    );
+  };
+
+  const handleEditTask = (task: Task) => {
+    setEditingTask(task);
+  };
+
+  const handleEditDialogClose = () => {
+    setEditingTask(null);
+  };
+
+  const handleEditSubmit = (data: { title: string }) => {
+    if (!editingTask) {
+      return;
+    }
+
+    updateTaskMutation.mutate(
+      { id: editingTask.id, task: { title: data.title } },
+      {
+        onSuccess: () => {
+          setEditingTask(null);
+          message.success('Task renamed successfully');
         },
         onError: () => {
           message.error('Failed to update task');
@@ -107,9 +136,12 @@ export const TaskGrid: React.FC = () => {
     {
       title: 'Actions',
       key: 'actions',
-      width: 100,
+      width: 140,
       render: (_, record: Task) => (
         <Space>
+          <Button type="text" onClick={() => handleEditTask(record)}>
+            Edit
+          </Button>
           <Popconfirm
             title="Delete Task"
             description="Are you sure you want to delete this task?"
@@ -171,6 +203,13 @@ export const TaskGrid: React.FC = () => {
         isOpen={isDialogOpen}
         onClose={handleDialogClose}
         onSubmit={handleTaskSubmit}
+      />
+
+      <EditTaskDialog
+        isOpen={editingTask !== null}
+        currentTitle={editingTask?.title ?? ''}
+        onClose={handleEditDialogClose}
+        onSubmit={handleEditSubmit}
       />
     </div>
   );
