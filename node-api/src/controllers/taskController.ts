@@ -226,3 +226,52 @@ export const deleteTask = (req: Request, res: Response, next: NextFunction) => {
     next(error);
   }
 };
+
+/**
+ * The ids a bulk-complete request lists, or null when the request gives no
+ * usable list: an absent or empty list, or an entry that is not an id string.
+ * Repeated ids are collapsed, so a task is reported once however often it was
+ * listed.
+ */
+const taskIdsGiven = (ids: unknown): string[] | null => {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return null;
+  }
+  if (ids.some((id) => typeof id !== 'string')) {
+    return null;
+  }
+  return [...new Set(ids as string[])];
+};
+
+export const completeTasks = (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const ids = taskIdsGiven(req.body?.ids);
+    if (!ids) {
+      res.status(400).json({ error: 'No task ids given' });
+      return;
+    }
+
+    const tasksById = new Map<string, Task>(
+      TasksStorage.map((task) => [task.id, task]),
+    );
+    // Every id is looked up before any task is completed, so a single unknown
+    // id leaves the whole store untouched.
+    const tasks = ids.map((id) => tasksById.get(id));
+    if (tasks.some((task) => task === undefined)) {
+      res.status(404).json({ error: 'Task not found' });
+      return;
+    }
+
+    const completed = tasks.filter((task): task is Task => task !== undefined);
+    completed.forEach((task) => {
+      task.completed = true;
+    });
+    res.json(completed);
+  } catch (error) {
+    next(error);
+  }
+};
