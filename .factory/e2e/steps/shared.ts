@@ -47,7 +47,6 @@ Given('I created a task {string}', async ({ request, ctx }, title: string) => {
   }
   const task = await response.json();
   ctx.taskId = String(task.id);
-  ctx.taskTitle = title;
 });
 
 Given('I created a completed task {string}', async ({ request }, title: string) => {
