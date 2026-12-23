@@ -10,8 +10,70 @@ import { randomUUID } from 'crypto';
 
 const DUE_DATE_ERROR = 'Due date must be a real date in the form YYYY-MM-DD';
 
-/** Upper bound on one bulk-complete request, so a huge id list is refused early. */
-const MAX_BULK_COMPLETE_IDS = 100;
+const STATUS_ERROR = 'Status must be completed or open';
+
+/** The two values a caller may filter the task list with. */
+const TaskStatuses = ['completed', 'open'] as const;
+type TaskStatus = (typeof TaskStatuses)[number];
+
+const isTaskStatus = (value: unknown): value is TaskStatus =>
+  TaskStatuses.some((status) => status === value);
+
+/** How each accepted status narrows the list. */
+const statusFilters: Record<TaskStatus, (task: Task) => boolean> = {
+  completed: (task) => task.completed,
+  open: (task) => !task.completed,
+};
+
+/** The two values a caller may order the task list with. */
+const TaskSorts = ['title', 'dueDate'] as const;
+type TaskSort = (typeof TaskSorts)[number];
+
+const SORT_ERROR = 'Sort must be title or dueDate';
+
+const isTaskSort = (value: unknown): value is TaskSort =>
+  TaskSorts.some((sort) => sort === value);
+
+/**
+ * The text a title is ordered by: lowercased, so the comparison ignores case.
+ * A stored title that is not a string sorts as empty, rather than failing the
+ * whole listing.
+ */
+const titleKey = (task: Task): string =>
+  typeof task.title === 'string' ? task.title.toLowerCase() : '';
+
+/** Titles are ordered A to Z ignoring case, ties left in storage order. */
+const compareTitles = (a: Task, b: Task): number => {
+  const left = titleKey(a);
+  const right = titleKey(b);
+  if (left < right) {
+    return -1;
+  }
+  return left > right ? 1 : 0;
+};
+
+/**
+ * Due dates are ordered earliest first, with undated tasks last. A due date is
+ * stored as YYYY-MM-DD, so a lexical comparison is a chronological one.
+ */
+const compareDueDates = (a: Task, b: Task): number => {
+  if (a.dueDate === b.dueDate) {
+    return 0;
+  }
+  if (a.dueDate === null) {
+    return 1;
+  }
+  if (b.dueDate === null) {
+    return -1;
+  }
+  return a.dueDate < b.dueDate ? -1 : 1;
+};
+
+/** How each accepted sort orders the list. */
+const sortOrders: Record<TaskSort, (a: Task, b: Task) => number> = {
+  title: compareTitles,
+  dueDate: compareDueDates,
+};
 
 /**
  * A due date is optional, so an absent value or null both mean "no due date";
@@ -51,9 +113,40 @@ export const createTask = (req: Request, res: Response, next: NextFunction) => {
   }
 };
 
+/**
+ * The search text a listing was asked for; anything that is not a string
+ * (absent, repeated, empty) means "no search", so no title is ruled out.
+ */
+const searchTextOf = (search: unknown): string =>
+  typeof search === 'string' ? search : '';
+
+/**
+ * True when the task's title contains the search text (already lowercased),
+ * ignoring case. A stored title that is not a string cannot match, rather than
+ * failing the whole listing.
+ */
+const titleContains = (task: Task, needle: string): boolean =>
+  typeof task.title === 'string' && task.title.toLowerCase().includes(needle);
+
 export const getTasks = (req: Request, res: Response, next: NextFunction) => {
   try {
-    res.json(TasksStorage);
+    const { status, sort } = req.query;
+    if (status !== undefined && !isTaskStatus(status)) {
+      res.status(400).json({ error: STATUS_ERROR });
+      return;
+    }
+    if (sort !== undefined && !isTaskSort(sort)) {
+      res.status(400).json({ error: SORT_ERROR });
+      return;
+    }
+
+    const needle = searchTextOf(req.query.search).toLowerCase();
+    const tasks = TasksStorage.filter(
+      (task) =>
+        (status === undefined || statusFilters[status](task)) &&
+        (needle === '' || titleContains(task, needle)),
+    );
+    res.json(sort === undefined ? tasks : tasks.sort(sortOrders[sort]));
   } catch (error) {
     next(error);
   }
@@ -114,51 +207,6 @@ export const updateTask = (req: Request, res: Response, next: NextFunction) => {
     }
 
     res.json(TasksStorage[taskIndex]);
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const completeTasks = (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const { ids } = req.body ?? {};
-    if (
-      !Array.isArray(ids) ||
-      ids.length === 0 ||
-      ids.length > MAX_BULK_COMPLETE_IDS ||
-      ids.some((id) => typeof id !== 'string')
-    ) {
-      res.status(400).json({ error: 'No task ids given' });
-      return;
-    }
-
-    // One lookup table per request: every id is resolved before any task
-    // changes, so an unknown id leaves the whole store untouched.
-    const tasksById = new Map<string, Task>(
-      TasksStorage.map((task): [string, Task] => [task.id, task]),
-    );
-    const tasks: Task[] = [];
-    const seen = new Set<string>();
-    for (const id of ids as string[]) {
-      const task = tasksById.get(id);
-      if (task === undefined) {
-        res.status(404).json({ error: 'Task not found' });
-        return;
-      }
-      if (!seen.has(id)) {
-        seen.add(id);
-        tasks.push(task);
-      }
-    }
-
-    for (const task of tasks) {
-      task.completed = true;
-    }
-    res.json(tasks);
   } catch (error) {
     next(error);
   }

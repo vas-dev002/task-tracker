@@ -4,12 +4,15 @@ import React, { useState } from 'react';
 import { Task } from '@shared/models/task';
 import { useTasksApi } from '../hooks/use-tasks-api';
 import { AddTaskDialog } from './add-task-dialog';
+import { EditTaskDialog } from './edit-task-dialog';
 import { Table, Button, Checkbox, Space, Popconfirm, Card, message } from 'antd';
-import { PlusOutlined, DeleteOutlined } from '@ant-design/icons';
+import { ClearOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 
 export const TaskGrid: React.FC = () => {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [isClearingCompleted, setIsClearingCompleted] = useState(false);
   const { useGetTasks, useCreateTask, useUpdateTask, useDeleteTask } = useTasksApi();
 
   const { data: tasks = [], isLoading, error } = useGetTasks();
@@ -57,6 +60,33 @@ export const TaskGrid: React.FC = () => {
     );
   };
 
+  const handleEditTask = (task: Task) => {
+    setEditingTask(task);
+  };
+
+  const handleEditDialogClose = () => {
+    setEditingTask(null);
+  };
+
+  const handleEditSubmit = (data: { title: string }) => {
+    if (!editingTask) {
+      return;
+    }
+
+    updateTaskMutation.mutate(
+      { id: editingTask.id, task: { title: data.title } },
+      {
+        onSuccess: () => {
+          setEditingTask(null);
+          message.success('Task renamed successfully');
+        },
+        onError: () => {
+          message.error('Failed to update task');
+        },
+      }
+    );
+  };
+
   const handleTaskDelete = (taskId: string) => {
     deleteTaskMutation.mutate(taskId, {
       onSuccess: () => {
@@ -66,6 +96,23 @@ export const TaskGrid: React.FC = () => {
         message.error('Failed to delete task');
       },
     });
+  };
+
+  const handleClearCompleted = async () => {
+    const completedTasks = tasks.filter((task) => task.completed);
+
+    setIsClearingCompleted(true);
+    const results = await Promise.allSettled(
+      completedTasks.map((task) => deleteTaskMutation.mutateAsync(task.id))
+    );
+    setIsClearingCompleted(false);
+
+    if (results.some((result) => result.status === 'rejected')) {
+      message.error('Failed to delete task');
+      return;
+    }
+
+    message.success('Completed tasks cleared');
   };
 
   const columns: ColumnsType<Task> = [
@@ -89,9 +136,12 @@ export const TaskGrid: React.FC = () => {
     {
       title: 'Actions',
       key: 'actions',
-      width: 100,
+      width: 140,
       render: (_, record: Task) => (
         <Space>
+          <Button type="text" onClick={() => handleEditTask(record)}>
+            Edit
+          </Button>
           <Popconfirm
             title="Delete Task"
             description="Are you sure you want to delete this task?"
@@ -117,9 +167,19 @@ export const TaskGrid: React.FC = () => {
       <Card
         title="Task Manager"
         extra={
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleAddTask}>
-            Add Task
-          </Button>
+          <Space>
+            <Button
+              icon={<ClearOutlined />}
+              onClick={handleClearCompleted}
+              disabled={completedCount === 0 || isClearingCompleted}
+              loading={isClearingCompleted}
+            >
+              Clear completed
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={handleAddTask}>
+              Add Task
+            </Button>
+          </Space>
         }
       >
         {tasks.length > 0 && (
@@ -143,6 +203,13 @@ export const TaskGrid: React.FC = () => {
         isOpen={isDialogOpen}
         onClose={handleDialogClose}
         onSubmit={handleTaskSubmit}
+      />
+
+      <EditTaskDialog
+        isOpen={editingTask !== null}
+        currentTitle={editingTask?.title ?? ''}
+        onClose={handleEditDialogClose}
+        onSubmit={handleEditSubmit}
       />
     </div>
   );
