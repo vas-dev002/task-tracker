@@ -7,21 +7,18 @@ app:
   name: task-tracker
 
 # One container runs all three processes. node:22-bookworm has Node 22 and
-# python3 (3.11) for app.py; `python` is linked to it because some YAML
-# scenarios run `python -c`. The builds happen here, so the ready timeout below
+# python3 (3.11) for app.py. The builds happen here, so the ready timeout below
 # covers only start-up. Each setup command starts at the repo root.
 runtime:
   image: node:22-bookworm
   setup:
-    - ln -sf /usr/bin/python3 /usr/local/bin/python
     - cd node-api && npm ci --no-audit --no-fund && npm run build
     - cd client-react/packages/shared-react && npm ci --no-audit --no-fund
     - cd client-react && npm ci --no-audit --no-fund && npm run build
 
 # scripts/start-all.sh starts node-api (:3000) and the Next.js task screen
 # (:3001), waits for both, then runs app.py (:8000) in the foreground, so
-# /health answers only when everything is up. The YAML scenarios reach app.py on
-# :8000, the base URL the runner takes from ready.http.
+# /health answers only when everything is up.
 run:
   start: "sh scripts/start-all.sh"
   workdir: "."
@@ -48,7 +45,7 @@ checks:
 # task screen, which also proxies /api/* to node-api (client-react/next.config.ts).
 # CI passes it to the locked Playwright config as APP_BASE_URL.
 # base_urls names the other services step code reaches directly: `smoke` is
-# app.py on :8000, which the converted YAML scenarios test. CI exports it as
+# app.py on :8000, which the service-* features test. CI exports it as
 # APP_BASE_URL_SMOKE.
 acceptance:
   format: gherkin
