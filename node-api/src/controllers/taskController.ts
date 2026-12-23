@@ -76,6 +76,23 @@ const sortOrders: Record<TaskSort, (a: Task, b: Task) => number> = {
 };
 
 /**
+ * A patch that leaves the title out keeps the stored one; a title that is given
+ * must satisfy the same rules as a new task's. Answers 400 itself and returns
+ * true when the title is refused, so the caller refuses the whole change.
+ */
+const isTitleRefused = (res: Response, title: unknown): boolean => {
+  if (title === undefined) {
+    return false;
+  }
+  const titleRefusal = titleRefusalReason(title);
+  if (!titleRefusal) {
+    return false;
+  }
+  res.status(400).json({ error: titleRefusal });
+  return true;
+};
+
+/**
  * A due date is optional, so an absent value or null both mean "no due date";
  * anything else must be a real calendar date. Answers 400 itself and returns
  * true when the value is refused, so every write path validates the same way.
@@ -180,6 +197,11 @@ export const updateTask = (req: Request, res: Response, next: NextFunction) => {
       return;
     }
 
+    // Every field is checked before any is written, so a refused change leaves
+    // the task exactly as it was.
+    if (isTitleRefused(res, patch.title)) {
+      return;
+    }
     if (isDueDateRefused(res, patch.dueDate)) {
       return;
     }
