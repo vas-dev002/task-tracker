@@ -1,6 +1,8 @@
 # YAML suite conversion
 
-Written by `python -m factory_engine.convert_yaml_suite` (ADR 0027, point 11). Each YAML file in `.factory/scenarios/` became one Gherkin scenario. The YAML files are unchanged, and the YAML runner keeps running them until the YAML path is removed.
+Written by `python -m factory_engine.convert_yaml_suite` (ADR 0027, point 11). Each YAML file in `.factory/scenarios/` became one Gherkin scenario. The conversion left the YAML files unchanged.
+
+The YAML files were removed on 2026-12-23, when the Factory stopped running that format.
 
 22 of 22 YAML files converted; 0 check(s) not carried over.
 

@@ -1,9 +1,8 @@
-"""Load and lightly validate the runtime manifest and scenario files.
+"""Load and lightly validate the runtime manifest; find YAML scenarios left behind.
 
 Validation is intentionally shallow — enough to give a clear error at load time
-instead of a confusing crash mid-run, not a full schema. Scenario expectation,
-browser-step and duplicate-key rules come from the shared contract validator.
-Runtime bring-up and driver execution retain their own operational checks.
+instead of a confusing crash mid-run, not a full schema. Runtime bring-up retains
+its own operational checks.
 """
 
 from __future__ import annotations
@@ -12,10 +11,7 @@ import pathlib
 
 import yaml
 
-from .contract import (
-    APP_TYPES as APP_TYPES, DslManifest, RuntimeManifest, Scenario,
-    validate_scenario, validate_runtime, validate_dsl,
-)
+from .contract import RuntimeManifest, is_yaml_scenario, validate_runtime
 
 
 class ManifestError(ValueError):
@@ -37,45 +33,13 @@ def load_runtime(path) -> RuntimeManifest:
     return data
 
 
-def load_dsl(path) -> DslManifest:
-    """Parse `.factory/dsl.yml` → {verbs: {verb: binding, ...}} (ADR 0018).
+def leftover_yaml_scenarios(directory) -> list[str]:
+    """The names of the YAML scenario files still in `directory`, sorted.
 
-    Returns {} when the file is absent — the DSL layer is optional, so a repo with
-    no bindings runs exactly as before. Validation is shallow (a clear load-time
-    error, not a full schema): `verbs` must be a mapping; the per-binding shape is
-    checked where it's expanded (drivers)."""
-    p = pathlib.Path(path)
-    if not p.is_file():
-        return {}
-    data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-    validation = validate_dsl(data)
-    if validation.errors:
-        raise ManifestError(f"{validation.errors[0]} ({path})")
-    return data
-
-
-def load_scenarios(directory) -> list[Scenario]:
-    """Parse every `.factory/scenarios/*.yml` → [dict], sorted by filename.
-
-    Returns [] when the directory is absent or empty — a task may be behaviourally
-    not-testable (no scenarios) yet still gated by project checks, so zero scenarios
-    is valid, not an error. A malformed scenario file is still a hard error."""
+    Nothing runs them any more (ADR 0027), so the runner reports them as a failure
+    instead of dropping a repo's regression tests in silence. [] when the directory
+    is absent or has no such file."""
     d = pathlib.Path(directory)
     if not d.is_dir():
         return []
-
-    files = sorted([*d.glob("*.yml"), *d.glob("*.yaml")])
-    scenarios: list[Scenario] = []
-    for f in files:
-        scenario_yaml = f.read_text(encoding="utf-8")
-        doc = yaml.safe_load(scenario_yaml) or {}
-        steps = doc.get("steps")
-        if not isinstance(steps, list) or not steps:
-            raise ManifestError(f"{f.name}: missing or empty 'steps'")
-        problems = validate_scenario(scenario_yaml, doc)
-        if problems:
-            raise ManifestError(f"{f.name}: " + "; ".join(problems))
-        doc.setdefault("scenario", f.stem)
-        doc["_file"] = f.name
-        scenarios.append(doc)
-    return scenarios
+    return sorted(f.name for f in d.iterdir() if f.is_file() and is_yaml_scenario(f.name))

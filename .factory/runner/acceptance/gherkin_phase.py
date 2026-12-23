@@ -1,10 +1,9 @@
 """The Gherkin phase of the vendored runner (ADR 0027): run the repo's feature
 files with playwright-bdd against the app the runner started.
 
-For a repo whose runtime.yml sets `acceptance.format: gherkin` and that has
-`.factory/features/*.feature`. It runs on the CI host, not in the app container:
-Playwright needs a browser and OS packages, and the app's ports are published to
-the host. In `.factory/e2e/` (the vendored kit) it runs, each with a timeout:
+For a repo that has `.factory/features/*.feature`. It runs on the CI host, not in
+the app container: Playwright needs a browser and OS packages, and the app's ports
+are published to the host. In `.factory/e2e/` (the vendored kit) it runs, each with a timeout:
 
     npm ci
     npx playwright install --with-deps chromium   # retried once, then without --with-deps
@@ -37,8 +36,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from .contract import (GherkinScenarioResult, ScenarioResult, StepResult, acceptance_base_url,
-                       acceptance_base_urls)
+from .contract import ScenarioResult, StepResult, acceptance_base_url, acceptance_base_urls
 
 log = logging.getLogger("acceptance.gherkin")
 
@@ -244,7 +242,7 @@ def _walk(suite, results, file=None):
         _walk(child, results, file)
 
 
-def _spec_result(spec, file) -> GherkinScenarioResult:
+def _spec_result(spec, file) -> ScenarioResult:
     tags = [t if t.startswith("@") else f"@{t}" for t in (spec.get("tags") or [])]
     failures: list[str] = []
     screenshots: list[str] = []

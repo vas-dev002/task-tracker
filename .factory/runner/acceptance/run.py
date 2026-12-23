@@ -1,17 +1,21 @@
-"""CLI entrypoint: run the declared acceptance scenarios and gate on them.
+"""CLI entrypoint: run the repo's acceptance scenarios and gate on them.
 
     python -m acceptance.run --manifest .factory/runtime.yml \
                              --scenarios .factory/scenarios \
                              --artifacts ./.factory-artifacts
 
-For a repo with `acceptance.format: gherkin` and `.factory/features/*.feature`,
-the Gherkin phase (gherkin_phase.py) then runs the feature files with Playwright
-on the host, against the same app, and its scenarios join the YAML ones.
+Brings the app up, runs the project checks, and then, when the repo has
+`.factory/features/*.feature`, the Gherkin phase (gherkin_phase.py): the feature
+files run with Playwright on the host, against the app.
 
-Writes <artifacts>/summary.json (+ app.log, screenshots/ and, for Gherkin,
-playwright-report.json), prints a short table, and exits nonzero if any scenario
-failed — which is what makes the CI `acceptance` check red and the factory's
-tester node loop the task back.
+YAML scenarios are no longer run (ADR 0027). `--scenarios` names the folder they
+lived in: a YAML file left there is one failed result, so a repo never loses its
+regression tests in silence. `--dsl` is accepted and ignored. Both flags stay
+because target repos hold their own copy of the CI workflow.
+
+Writes <artifacts>/summary.json (+ app.log and playwright-report.json), prints a
+short table, and exits nonzero if any scenario failed — which is what makes the CI
+`acceptance` check red and the factory's tester node loop the task back.
 """
 
 from __future__ import annotations
@@ -21,9 +25,9 @@ import json
 import logging
 import os
 
-from . import drivers, gherkin_phase, manifest, project_checks
+from . import gherkin_phase, manifest, project_checks
 from .runtime import Runtime
-from .contract import AcceptanceSummary, ProjectCheckResult, ScenarioResult, acceptance_format
+from .contract import YAML_MIGRATION, AcceptanceSummary, ProjectCheckResult, ScenarioResult
 
 log = logging.getLogger("acceptance.run")
 
@@ -31,23 +35,22 @@ log = logging.getLogger("acceptance.run")
 def main(argv=None):
     ap = argparse.ArgumentParser("acceptance.run")
     ap.add_argument("--manifest", default=".factory/runtime.yml")
-    ap.add_argument("--scenarios", default=".factory/scenarios")
-    ap.add_argument("--dsl", default=".factory/dsl.yml")
+    ap.add_argument("--scenarios", default=".factory/scenarios",
+                    help="folder of the removed YAML scenarios; a YAML file left in it fails the run")
+    ap.add_argument("--dsl", default=".factory/dsl.yml",
+                    help="ignored; accepted for older CI workflows")
     ap.add_argument("--artifacts", default="./.factory-artifacts")
     ap.add_argument("--workspace", default=".")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 
     rt_spec = manifest.load_runtime(args.manifest)
-    scenarios = manifest.load_scenarios(args.scenarios)
-    dsl = manifest.load_dsl(args.dsl)
     os.makedirs(args.artifacts, exist_ok=True)
 
-    results: list[ScenarioResult] = []
+    results: list[ScenarioResult] = _leftover_yaml(args.scenarios)
     checks: list[ProjectCheckResult] = []
     try:
         with Runtime(rt_spec, args.artifacts, workspace=args.workspace) as rt:
-            rt.dsl = dsl        # verb bindings for the `dsl` driver (ADR 0018); {} when absent
             # Project-level build/test gates first (discovered, or the contract's
             # `checks:` override). A hard failure skips the behavioural scenarios —
             # no point exercising behaviour that doesn't build.
@@ -57,9 +60,6 @@ def main(argv=None):
             if any(c["status"] == "fail" for c in checks):
                 log.error("project checks failed; skipping behavioural scenarios")
             else:
-                for sc in scenarios:
-                    log.info("scenario: %s (%s)", sc.get("scenario"), sc.get("_file"))
-                    results.append(drivers.run_scenario(sc, rt, args.artifacts))
                 results += _gherkin(rt, rt_spec, args)
     except Exception as exc:        # noqa: BLE001 - bring-up failure == acceptance failure
         log.error("runtime error: %s", exc)
@@ -78,12 +78,25 @@ def main(argv=None):
     return 0 if summary["ok"] else 1
 
 
-def _gherkin(rt, rt_spec, args) -> list[ScenarioResult]:
-    """The Gherkin phase, for a `gherkin` repo that has feature files; else []."""
-    if acceptance_format(rt_spec) != "gherkin":
+def _leftover_yaml(scenarios_dir) -> list[ScenarioResult]:
+    """One failed result for the YAML scenarios left in `scenarios_dir`; else []."""
+    leftover = manifest.leftover_yaml_scenarios(scenarios_dir)
+    if not leftover:
         return []
+    message = (f"YAML scenarios no longer run, so what they check is untested: "
+               f"{', '.join(leftover)}. To fix it, {YAML_MIGRATION}.")
+    log.error("%s: %s", scenarios_dir, message)
+    return [{
+        "scenario": "<leftover YAML scenarios>", "file": str(scenarios_dir), "ok": False,
+        "steps": [{"id": None, "name": "check for YAML scenarios", "ok": False,
+                   "failures": [message], "screenshots": []}],
+    }]
+
+
+def _gherkin(rt, rt_spec, args) -> list[ScenarioResult]:
+    """The Gherkin phase, for a repo that has feature files; else []."""
     if not gherkin_phase.has_features(args.workspace):
-        log.info("gherkin repo without feature files; skipping the Gherkin phase")
+        log.info("no feature files; skipping the Gherkin phase")
         return []
     return gherkin_phase.run(rt, rt_spec, args.workspace, args.artifacts)
 
