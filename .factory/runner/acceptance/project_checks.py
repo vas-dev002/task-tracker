@@ -1,8 +1,7 @@
 """Project-level build/test gates — run every acceptance run, for ANY stack.
 
-Distinct from checks.py (the per-step `expect` vocabulary). A *project check* is a
-whole-project command (build / test / lint) that gates the merge. Its commands
-come from one of two places:
+A *project check* is a whole-project command (build / test / lint) that gates the
+merge. Its commands come from one of two places:
 
   1. an explicit `checks:` list in .factory/runtime.yml (human-declared; wins), or
   2. DISCOVERY — scan the repo for known manifests (package.json, go.mod, *.sln,
