@@ -38,13 +38,16 @@ Given('a task {string} was created through the API', async ({ request }, title: 
   }
 });
 
-Given('I created a task {string}', async ({ request }, title: string) => {
+Given('I created a task {string}', async ({ request, ctx }, title: string) => {
   const response = await request.post('/api/tasks', {
     data: { title },
   });
   if (!response.ok()) {
     throw new Error(`POST /api/tasks failed: ${response.status()}`);
   }
+  const task = await response.json();
+  ctx.taskId = String(task.id);
+  ctx.taskTitle = title;
 });
 
 Given('I created a completed task {string}', async ({ request }, title: string) => {
