@@ -16,6 +16,9 @@ export type Ctx = Record<string, unknown> & {
   response?: APIResponse;
   responseText?: string;
   tasks: TaskFixture[];
+  taskTitles?: string[];
+  taskTitle?: string;
+  taskIds?: string[];
 };
 
 export const test = base.extend<{ ctx: Ctx }>({
