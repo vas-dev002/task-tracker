@@ -5,7 +5,7 @@ import { test } from './shared';
 const { When, Then } = createBdd(test, { tags: '@due-before-filter-the-date-filter-works-together-with-the-status-filter' });
 
 When('I list the open tasks due before {string}', async ({ request, ctx }, dueBefore: string) => {
-  const response = await request.get('/api/tasks', { params: { dueBefore, completed: 'false' } });
+  const response = await request.get('/api/tasks', { params: { dueBefore, status: 'open' } });
   ctx.response = response;
   ctx.responseStatus = response.status();
   ctx.responseBody = await response.json();

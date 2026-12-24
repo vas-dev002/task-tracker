@@ -10,6 +10,9 @@ import { randomUUID } from 'crypto';
 
 const DUE_DATE_ERROR = 'Due date must be a real date in the form YYYY-MM-DD';
 
+const DUE_BEFORE_ERROR =
+  'Due before must be a real date in the form YYYY-MM-DD';
+
 const STATUS_ERROR = 'Status must be completed or open';
 
 /** The two values a caller may filter the task list with. */
@@ -131,6 +134,14 @@ export const createTask = (req: Request, res: Response, next: NextFunction) => {
 };
 
 /**
+ * True when the task is due earlier than the given date, so a task with no due
+ * date is never listed. Both dates are YYYY-MM-DD, so a lexical comparison is a
+ * chronological one.
+ */
+const isDueBefore = (task: Task, dueBefore: string): boolean =>
+  task.dueDate !== null && task.dueDate < dueBefore;
+
+/**
  * The search text a listing was asked for; anything that is not a string
  * (absent, repeated, empty) means "no search", so no title is ruled out.
  */
@@ -147,7 +158,7 @@ const titleContains = (task: Task, needle: string): boolean =>
 
 export const getTasks = (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { status, sort } = req.query;
+    const { status, sort, dueBefore } = req.query;
     if (status !== undefined && !isTaskStatus(status)) {
       res.status(400).json({ error: STATUS_ERROR });
       return;
@@ -156,11 +167,16 @@ export const getTasks = (req: Request, res: Response, next: NextFunction) => {
       res.status(400).json({ error: SORT_ERROR });
       return;
     }
+    if (dueBefore !== undefined && !isValidDueDate(dueBefore)) {
+      res.status(400).json({ error: DUE_BEFORE_ERROR });
+      return;
+    }
 
     const needle = searchTextOf(req.query.search).toLowerCase();
     const tasks = TasksStorage.filter(
       (task) =>
         (status === undefined || statusFilters[status](task)) &&
+        (dueBefore === undefined || isDueBefore(task, dueBefore)) &&
         (needle === '' || titleContains(task, needle)),
     );
     res.json(sort === undefined ? tasks : tasks.sort(sortOrders[sort]));
