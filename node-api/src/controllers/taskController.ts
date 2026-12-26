@@ -13,6 +13,8 @@ const DUE_DATE_ERROR = 'Due date must be a real date in the form YYYY-MM-DD';
 const DUE_BEFORE_ERROR =
   'Due before must be a real date in the form YYYY-MM-DD';
 
+const DUE_AFTER_ERROR = 'Due after must be a real date in the form YYYY-MM-DD';
+
 const STATUS_ERROR = 'Status must be completed or open';
 
 /** The two values a caller may filter the task list with. */
@@ -142,6 +144,14 @@ const isDueBefore = (task: Task, dueBefore: string): boolean =>
   task.dueDate !== null && task.dueDate < dueBefore;
 
 /**
+ * True when the task is due later than the given date, so a task due on the
+ * date itself and a task with no due date are never listed. Both dates are
+ * YYYY-MM-DD, so a lexical comparison is a chronological one.
+ */
+const isDueAfter = (task: Task, dueAfter: string): boolean =>
+  task.dueDate !== null && task.dueDate > dueAfter;
+
+/**
  * The search text a listing was asked for; anything that is not a string
  * (absent, repeated, empty) means "no search", so no title is ruled out.
  */
@@ -158,7 +168,7 @@ const titleContains = (task: Task, needle: string): boolean =>
 
 export const getTasks = (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { status, sort, dueBefore } = req.query;
+    const { status, sort, dueBefore, dueAfter } = req.query;
     if (status !== undefined && !isTaskStatus(status)) {
       res.status(400).json({ error: STATUS_ERROR });
       return;
@@ -171,12 +181,17 @@ export const getTasks = (req: Request, res: Response, next: NextFunction) => {
       res.status(400).json({ error: DUE_BEFORE_ERROR });
       return;
     }
+    if (dueAfter !== undefined && !isValidDueDate(dueAfter)) {
+      res.status(400).json({ error: DUE_AFTER_ERROR });
+      return;
+    }
 
     const needle = searchTextOf(req.query.search).toLowerCase();
     const tasks = TasksStorage.filter(
       (task) =>
         (status === undefined || statusFilters[status](task)) &&
         (dueBefore === undefined || isDueBefore(task, dueBefore)) &&
+        (dueAfter === undefined || isDueAfter(task, dueAfter)) &&
         (needle === '' || titleContains(task, needle)),
     );
     res.json(sort === undefined ? tasks : tasks.sort(sortOrders[sort]));
