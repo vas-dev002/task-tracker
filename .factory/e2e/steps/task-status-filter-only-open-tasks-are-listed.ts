@@ -24,5 +24,6 @@ Then('the list does not contain a task {string}', async ({ ctx }, title: string)
 Then('no listed task is completed', async ({ ctx }) => {
   expect(ctx.responseStatus).toBe(200);
   const tasks = ctx.responseBody as Array<{ completed: boolean }>;
+  expect(tasks.length).toBeGreaterThan(0);
   expect(tasks.every((task) => task.completed === false)).toBe(true);
 });
