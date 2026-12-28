@@ -18,11 +18,11 @@ Feature: Task status filter
     And the list does not contain a task "Wash the car"
     And no listed task is completed
 
-  @task-status-filter-an-unknown-status-is-refused
-  Scenario: An unknown status is refused
+  @task-status-filter-an-unknown-status-lists-every-task
+  Scenario: An unknown status lists every task
+    Given I created a completed task "Water the plants"
+    And I created a task "Repot the plants"
     When I list the tasks with status "archived"
-    Then the response status is 400
-    And the response body is the JSON:
-      """
-      {"error": "Status must be completed or open"}
-      """
+    Then the response status is 200
+    And the list contains a task "Water the plants"
+    And the list contains a task "Repot the plants"
