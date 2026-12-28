@@ -17,8 +17,6 @@ const DUE_AFTER_ERROR = 'Due after must be a real date in the form YYYY-MM-DD';
 
 const DUE_ON_ERROR = 'Due on must be a real date in the form YYYY-MM-DD';
 
-const STATUS_ERROR = 'Status must be completed or open';
-
 /** The two values a caller may filter the task list with. */
 const TaskStatuses = ['completed', 'open'] as const;
 type TaskStatus = (typeof TaskStatuses)[number];
@@ -31,6 +29,14 @@ const statusFilters: Record<TaskStatus, (task: Task) => boolean> = {
   completed: (task) => task.completed,
   open: (task) => !task.completed,
 };
+
+/**
+ * The filter a listing was asked for: any status this service does not know
+ * (an unknown word, a value repeated in the query) rules no task out, so every
+ * task is listed.
+ */
+const statusFilterOf = (status: unknown): ((task: Task) => boolean) =>
+  isTaskStatus(status) ? statusFilters[status] : () => true;
 
 /** The two values a caller may order the task list with. */
 const TaskSorts = ['title', 'dueDate'] as const;
@@ -182,10 +188,6 @@ const titleContains = (task: Task, needle: string): boolean =>
 export const getTasks = (req: Request, res: Response, next: NextFunction) => {
   try {
     const { status, sort, dueBefore, dueAfter, dueOn } = req.query;
-    if (status !== undefined && !isTaskStatus(status)) {
-      res.status(400).json({ error: STATUS_ERROR });
-      return;
-    }
     if (dueBefore !== undefined && !isValidDueDate(dueBefore)) {
       res.status(400).json({ error: DUE_BEFORE_ERROR });
       return;
@@ -200,9 +202,10 @@ export const getTasks = (req: Request, res: Response, next: NextFunction) => {
     }
 
     const needle = searchTextOf(req.query.search).toLowerCase();
+    const matchesStatus = statusFilterOf(status);
     const tasks = TasksStorage.filter(
       (task) =>
-        (status === undefined || statusFilters[status](task)) &&
+        matchesStatus(task) &&
         (dueBefore === undefined || isDueBefore(task, dueBefore)) &&
         (dueAfter === undefined || isDueAfter(task, dueAfter)) &&
         (dueOn === undefined || isDueOn(task, dueOn)) &&
