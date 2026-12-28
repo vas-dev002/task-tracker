@@ -18,11 +18,10 @@ Feature: Task sorting
     And the task "Renew the library card" is listed before "Return the library books"
     And the task "Return the library books" is listed before "Donate the old books"
 
-  @task-sorting-an-unknown-sort-is-refused
-  Scenario: An unknown sort is refused
+  @task-sorting-an-unknown-sort-lists-by-title
+  Scenario: An unknown sort lists by title
+    Given I created a task "unknown sort check: Banana"
+    And I created a task "Unknown sort check: apple"
     When I list the tasks sorted by "priority"
-    Then the response status is 400
-    And the response body is the JSON:
-      """
-      {"error": "Sort must be title or dueDate"}
-      """
+    Then the response status is 200
+    And the task "Unknown sort check: apple" is listed before "unknown sort check: Banana"

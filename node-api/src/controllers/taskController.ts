@@ -36,8 +36,6 @@ const statusFilters: Record<TaskStatus, (task: Task) => boolean> = {
 const TaskSorts = ['title', 'dueDate'] as const;
 type TaskSort = (typeof TaskSorts)[number];
 
-const SORT_ERROR = 'Sort must be title or dueDate';
-
 const isTaskSort = (value: unknown): value is TaskSort =>
   TaskSorts.some((sort) => sort === value);
 
@@ -81,6 +79,13 @@ const sortOrders: Record<TaskSort, (a: Task, b: Task) => number> = {
   title: compareTitles,
   dueDate: compareDueDates,
 };
+
+/**
+ * The order a listing was asked for: any sort this service does not know (an
+ * unknown word, or a value repeated in the query) lists the tasks by title.
+ */
+const sortOrderOf = (sort: unknown): ((a: Task, b: Task) => number) =>
+  isTaskSort(sort) ? sortOrders[sort] : compareTitles;
 
 /**
  * A patch that leaves the title out keeps the stored one; a title that is given
@@ -181,10 +186,6 @@ export const getTasks = (req: Request, res: Response, next: NextFunction) => {
       res.status(400).json({ error: STATUS_ERROR });
       return;
     }
-    if (sort !== undefined && !isTaskSort(sort)) {
-      res.status(400).json({ error: SORT_ERROR });
-      return;
-    }
     if (dueBefore !== undefined && !isValidDueDate(dueBefore)) {
       res.status(400).json({ error: DUE_BEFORE_ERROR });
       return;
@@ -207,7 +208,7 @@ export const getTasks = (req: Request, res: Response, next: NextFunction) => {
         (dueOn === undefined || isDueOn(task, dueOn)) &&
         (needle === '' || titleContains(task, needle)),
     );
-    res.json(sort === undefined ? tasks : tasks.sort(sortOrders[sort]));
+    res.json(sort === undefined ? tasks : tasks.sort(sortOrderOf(sort)));
   } catch (error) {
     next(error);
   }
