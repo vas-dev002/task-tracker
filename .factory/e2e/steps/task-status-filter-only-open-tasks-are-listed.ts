@@ -1,26 +1,28 @@
 import { expect } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { test, type TaskFixture } from './shared';
+import { test } from './shared';
 
 const { When, Then } = createBdd(test, { tags: '@task-status-filter-only-open-tasks-are-listed' });
 
 When('I list the open tasks', async ({ request, ctx }) => {
-  const response = await request.get('/api/tasks', {
-    params: { status: 'open' },
-  });
-  ctx.response = response;
+  const response = await request.get('/api/tasks', { params: { status: 'open' } });
   ctx.responseStatus = response.status();
-  ctx.tasks = await response.json() as TaskFixture[];
+  ctx.responseBody = await response.json();
 });
 
 Then('the list contains a task {string}', async ({ ctx }, title: string) => {
-  expect(ctx.tasks.map((task) => task.title)).toContain(title);
+  expect(ctx.responseStatus).toBe(200);
+  expect(ctx.responseBody as Array<{ title: string }>).toContainEqual(expect.objectContaining({ title }));
 });
 
 Then('the list does not contain a task {string}', async ({ ctx }, title: string) => {
-  expect(ctx.tasks.map((task) => task.title)).not.toContain(title);
+  expect(ctx.responseStatus).toBe(200);
+  const tasks = ctx.responseBody as Array<{ title: string }>;
+  expect(tasks.filter((task) => task.title === title)).toHaveLength(0);
 });
 
 Then('no listed task is completed', async ({ ctx }) => {
-  expect(ctx.tasks.some((task) => task.completed)).toBe(false);
+  expect(ctx.responseStatus).toBe(200);
+  const tasks = ctx.responseBody as Array<{ completed: boolean }>;
+  expect(tasks.every((task) => task.completed === false)).toBe(true);
 });
